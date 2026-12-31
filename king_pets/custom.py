@@ -1,7 +1,7 @@
 """Hand-coded characters (they need more than the shape DSL): the web-swinging hero and the Labradors."""
 import math
-from PySide6.QtCore import Qt, QPointF
-from PySide6.QtGui import QPen
+from PySide6.QtCore import Qt, QPointF, QRectF
+from PySide6.QtGui import QPen, QFont
 from .render import _line
 from .sprites import reg
 
@@ -131,3 +131,34 @@ SNAKE_PALETTES = {
 }
 for _sid, (_body, _pattern, _name) in SNAKE_PALETTES.items():
     reg(_sid, _name, "walk", "Animals", custom=make_snake(_body, _pattern), w=SNAKE_W, h=SNAKE_H)
+
+
+# ─────────────────────── alphabet & numbers tiles ──────────────────────
+# A single gallery object for the whole alphabet and one for all ten digits
+# (not 36 separate objects). Its tile always shows ctx.glyph, which
+# actors.PetActor sets from its own current position in sprites.SEQUENCES
+# and advances on a timer once the object's "Playing" flag is on (see the
+# Play/Pause control added for these two ids in ui.py). no_flip=True: a
+# letter has no meaningful "facing", so it should never mirror backwards
+# when the tile's bounce direction flips, unlike a 4-legged animal turning
+# around.
+_TILE_PALETTE = ["#e74c3c", "#e67e22", "#f1c40f", "#27ae60", "#16a085", "#2980b9",
+                 "#8e44ad", "#e84393", "#2c3e50", "#d35400"]
+
+
+def make_sequence_tile():
+    def tile(p, ctx):
+        ch = ctx.glyph or "?"
+        color = _TILE_PALETTE[ord(ch[0]) % len(_TILE_PALETTE)]
+        p.setBrush(ctx.c(color)); p.setPen(Qt.NoPen)
+        p.drawRoundedRect(QRectF(12, 12, 76, 76), 18, 18)
+        p.setBrush(ctx.c(("#ffffff", 0.18)))
+        p.drawRoundedRect(QRectF(12, 12, 76, 76), 18, 18)
+        f = QFont("Arial"); f.setPixelSize(50); f.setBold(True)
+        p.setFont(f); p.setPen(ctx.c("#ffffff"))
+        p.drawText(QRectF(0, 4, 100, 100), Qt.AlignCenter, ch)
+    return tile
+
+
+reg("alphabet", "Alphabet", "bounce", "Letters & Numbers", custom=make_sequence_tile(), no_flip=True)
+reg("numbers", "Numbers", "bounce", "Letters & Numbers", custom=make_sequence_tile(), no_flip=True)

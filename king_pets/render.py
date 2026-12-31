@@ -16,12 +16,13 @@ from PySide6.QtGui import QColor, QPen, QBrush, QPolygonF, QFont
 
 
 class Ctx:
-    def __init__(self, t=0.0, dir=1, hue=0, sat=1.0, bri=1.0, gray=False,
+    def __init__(self, t=0.0, dir=1, sat=1.0, bri=1.0,
                  outline="auto", shadow=True, shadow_op=0.25, W=100, H=100,
-                 rope=200, ang=0.0, rot=0.0, gait=0.0, hop=0.0):
-        self.t, self.dir, self.hue, self.sat, self.bri, self.gray = t, dir, hue, sat, bri, gray
+                 rope=200, ang=0.0, rot=0.0, gait=0.0, hop=0.0, glyph=""):
+        self.t, self.dir, self.sat, self.bri = t, dir, sat, bri
         self.outline, self.shadow, self.shadow_op = outline, shadow, shadow_op
         self.W, self.H, self.rope, self.ang, self.rot, self.gait, self.hop = W, H, rope, ang, rot, gait, hop
+        self.glyph = glyph  # current character for the Alphabet/Numbers sequence tiles
 
     def c(self, col):
         alpha = 1.0
@@ -29,21 +30,17 @@ class Ctx:
             col, alpha = col
         # Called for every shape of every visible sprite, every frame (up to
         # 60x/sec x up to max_active actors) - with the default appearance
-        # (no hue shift, saturation/brightness untouched, not greyscale) the
-        # RGB->HSL->RGB round trip below reconstructs the exact same colour
-        # it started with, just at the cost of the conversion. Skip straight
-        # to QColor when there's nothing to actually adjust.
-        if not self.gray and not self.hue and self.sat == 1.0 and self.bri == 1.0:
+        # (saturation/brightness untouched) the RGB->HSL->RGB round trip
+        # below reconstructs the exact same colour it started with, just at
+        # the cost of the conversion. Skip straight to QColor when there's
+        # nothing to actually adjust.
+        if self.sat == 1.0 and self.bri == 1.0:
             q = QColor(col)
             if alpha != 1.0:
                 q.setAlphaF(alpha)
             return q
         q = QColor(col)
         h, s, l, _ = q.getHslF()
-        if h >= 0 and s > 0.02 and self.hue:
-            h = (h + self.hue / 360.0) % 1.0
-        if self.gray:
-            s = 0.0
         s = max(0.0, min(1.0, s * self.sat))
         l = max(0.0, min(1.0, l * self.bri))
         out = QColor.fromHslF(max(h, 0.0), s, l, alpha)

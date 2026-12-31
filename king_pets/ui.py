@@ -8,26 +8,12 @@ from PySide6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, 
                                QFileDialog, QMessageBox, QListView, QFrame, QSplitter)
 
 from . import config as C
-from .sprites import REGISTRY, CATEGORIES
+from .sprites import REGISTRY, CATEGORIES, SEQUENCES
 from .render import Ctx
 from .actors import paint_sprite
 from . import platform_utils as PU
 from . import theme as TH
 from . import about_info as AI
-
-PRESETS = {
-    "Starter (Web Swinger + Labrador)": ["spiderman", "lab_yellow"],
-    "Zoo": ["cat", "fox", "bunny", "bear", "pig", "panda", "cow", "sheep", "husky", "duck", "chick", "penguin"],
-    "Space": ["ufo", "rocket", "alien", "astronaut", "moon", "hangstar", "fallstar", "robot"],
-    "Cricket & Sports": ["cricket", "soccer", "basketball", "beachball", "lab_yellow"],
-    "Spooky": ["bat", "ghost", "pumpkin", "cat_black", "spider", "moon", "lantern"],
-    "Winter": ["snowflake", "penguin", "husky", "campfire", "cloud", "lab_black"],
-    "Garden": ["butterfly", "bee", "petal", "leaf", "frog", "snail", "sun", "turtle", "bird"],
-    "Party": ["balloon", "discoball", "heart", "kite", "lantern", "monkey", "beachball"],
-    "Ocean": ["fish", "jellyfish", "crab", "turtle", "duck", "cloud", "sun"],
-    "Everything (chaos!)": list(REGISTRY.keys()),
-}
-
 
 TILE = {"color": "#12131a"}
 
@@ -44,7 +30,8 @@ def preview_pixmap(spec, size=84):
     sc = (size - 8) / max(W, H)
     p.translate((size - W * sc) / 2, (size - H * sc) / 2)
     p.scale(sc, sc)
-    ctx = Ctx(t=0.8, W=W, H=H, rope=rope, ang=ang, gait=0.4, shadow=False)
+    glyph = SEQUENCES[spec.id][0] if spec.id in SEQUENCES else ""
+    ctx = Ctx(t=0.8, W=W, H=H, rope=rope, ang=ang, gait=0.4, shadow=False, glyph=glyph)
     paint_sprite(p, spec, ctx)
     p.end()
     return pm
@@ -136,9 +123,8 @@ class SettingsDialog(QDialog):
         self.setWindowTitle(f"{C.APP_NAME} {C.VERSION} - Settings")
         self.resize(1060, 700)
         self.cfg = copy.deepcopy(engine.cfg)
-        self.widgets, self.text_widgets, self.pet_widgets = {}, {}, {}
+        self.widgets, self.pet_widgets = {}, {}
         self.cur = None            # selected object id
-        self.cur_text = -1         # selected text index
         self._loading = True
         self._need_rebuild = False
         self.colors = TH.apply_theme(QApplication.instance(), self.cfg["theme"], self.cfg["ui_accent"])
@@ -149,11 +135,11 @@ class SettingsDialog(QDialog):
         root = QVBoxLayout(self)
         self.tabs = QTabWidget(); root.addWidget(self.tabs, 1)
         self.tabs.addTab(self._objects_tab(), f"Objects ({len(REGISTRY)})")
-        self.tabs.addTab(self._text_tab(), "Text")
-        for grp in ("General", "Appearance", "Behaviour", "Badge"):
-            n = sum(1 for s in C.SCHEMA if s["group"] == grp)
-            self.tabs.addTab(self._form_tab(grp), f"{grp} ({n})")
-        self.tabs.addTab(self._info_tab(), "Info")
+        n = sum(1 for s in C.SCHEMA if s["group"] in ("General", "Appearance", "Behaviour"))
+        self.tabs.addTab(self._settings_tab(), f"Settings ({n})")
+        nb = sum(1 for s in C.SCHEMA if s["group"] == "Badge")
+        self.tabs.addTab(self._form_tab("Badge"), f"Badge ({nb})")
+        self.tabs.addTab(self._about_tab(), "About")
 
         bar = QHBoxLayout(); root.addLayout(bar)
         self.status = QLabel(""); bar.addWidget(self.status, 1)
@@ -208,7 +194,6 @@ class SettingsDialog(QDialog):
             finally:
                 self.list.blockSignals(False)
             self.refilter()
-            self._rebuild_text_list(select=min(self.cur_text, len(self.cfg["texts"]) - 1) if self.cfg["texts"] else -1)
             if self.cur:
                 self._load_pet(self.cur)
             self._update_status()
@@ -228,9 +213,8 @@ class SettingsDialog(QDialog):
         self.catbox = QComboBox(); self.catbox.addItem("All categories"); self.catbox.addItems(CATEGORIES)
         self.catbox.currentIndexChanged.connect(self.refilter); row.addWidget(self.catbox)
         row2 = QHBoxLayout(); left.addLayout(row2)
-        self.presetbox = QComboBox(); self.presetbox.addItems(PRESETS.keys()); row2.addWidget(self.presetbox, 1)
-        for text, fn in (("Use preset", self.use_preset), ("Surprise me", self.surprise),
-                         ("Select shown", lambda: self.bulk(True)), ("Clear shown", lambda: self.bulk(False))):
+        for text, fn in (("Select shown", lambda: self.bulk(True)), ("Clear shown", lambda: self.bulk(False)),
+                         ("Shuffle (random 10)", self.shuffle)):
             b = QPushButton(text); b.clicked.connect(lambda _=False, f=fn: f()); row2.addWidget(b)
 
         self.list = QListWidget(); self.list.setViewMode(QListView.IconMode)
@@ -255,140 +239,99 @@ class SettingsDialog(QDialog):
         self.sel_name = QLabel("Click an object"); self.sel_name.setAlignment(Qt.AlignCenter)
         self.sel_name.setStyleSheet("font-weight:bold;font-size:15px;"); rl.addWidget(self.sel_name)
         form = QFormLayout(); rl.addLayout(form)
+        self.pet_form = form
         for s in C.PET_SCHEMA:
+            if s["group"] == "Sequence":
+                continue   # Alphabet/Numbers only - built as self.seq_box below instead
             wdg = make_widget(s, s["default"], lambda v, k=s["key"]: self._pet_changed(k, v))
             self.pet_widgets[s["key"]] = wdg
             form.addRow(s["label"], wdg)
         self.zone_hint = QLabel("Where: top/middle/bottom = lane for walkers & flyers; "
                                 "top-left / top-right etc. = corner for swingers & corner decor.")
         self.zone_hint.setWordWrap(True); self.zone_hint.setStyleSheet("color:#888;"); rl.addWidget(self.zone_hint)
+        self.speak_hint = QLabel("Tip: turn on \"Sound\" (Settings tab) then click an object on your "
+                                 "desktop to hear its name once - but only while \"Click-through\" "
+                                 "(Settings tab) is off, since on means clicks pass straight through "
+                                 "to whatever's underneath.")
+        self.speak_hint.setWordWrap(True); self.speak_hint.setStyleSheet("color:#888;"); rl.addWidget(self.speak_hint)
+
+        # Only shown for the Alphabet and Numbers objects (sprites.SEQUENCES):
+        # Play/Pause + a speed slider, instead of the generic field widgets
+        # every other object gets from PET_SCHEMA above.
+        self.seq_box = QGroupBox("Sequence playback")
+        sb = QVBoxLayout(self.seq_box)
+        self.seq_play_btn = QPushButton("\u25b6 Play"); self.seq_play_btn.clicked.connect(self._toggle_seq_playing)
+        sb.addWidget(self.seq_play_btn)
+        # "seq_playing" has no visible widget of its own (the Play/Pause
+        # button above drives it) but is still registered in pet_widgets,
+        # hidden, so it goes through the exact same load/edit/persist path
+        # as every other per-object setting instead of a bespoke one.
+        playing_spec = next(s for s in C.PET_SCHEMA if s["key"] == "seq_playing")
+        self.pet_widgets["seq_playing"] = make_widget(playing_spec, playing_spec["default"],
+                                                       lambda v: self._pet_changed("seq_playing", v))
+        self.pet_widgets["seq_playing"].setVisible(False)
+        sb.addWidget(self.pet_widgets["seq_playing"])
+        interval_spec = next(s for s in C.PET_SCHEMA if s["key"] == "seq_interval")
+        wdg = make_widget(interval_spec, interval_spec["default"], lambda v: self._pet_changed("seq_interval", v))
+        self.pet_widgets["seq_interval"] = wdg
+        il = QFormLayout(); il.addRow(interval_spec["label"], wdg); sb.addLayout(il)
+        self.seq_box.setVisible(False)
+        rl.addWidget(self.seq_box)
+
         rb = QPushButton("Reset this object"); rb.clicked.connect(lambda: self.reset_pet()); rl.addWidget(rb)
         rl.addStretch(1)
         return w
 
-    # ───────────── Text tab ─────────────
-    def _text_tab(self):
-        w = QWidget(); lay = QHBoxLayout(w)
-        left = QVBoxLayout(); lay.addLayout(left, 2)
-        left.addWidget(QLabel("Your custom texts (tick = show)"))
-        self.text_list = QListWidget()
-        self.text_list.itemChanged.connect(self._text_item_toggled)
-        self.text_list.currentRowChanged.connect(self._select_text)
-        left.addWidget(self.text_list, 1)
-        r1 = QHBoxLayout(); left.addLayout(r1)
-        for text, fn in (("Add text", lambda: self.add_text()), ("Duplicate", self.dup_text), ("Remove", self.remove_text)):
-            b = QPushButton(text); b.clicked.connect(lambda _=False, f=fn: f()); r1.addWidget(b)
-        r2 = QHBoxLayout(); left.addLayout(r2)
-        for text, d in (("Up", -1), ("Down", 1)):
-            b = QPushButton(text); b.clicked.connect(lambda _=False, d=d: self.move_text(d)); r2.addWidget(b)
-        self.tpl = QComboBox(); self.tpl.addItems(C.TEXT_TEMPLATES.keys()); left.addWidget(QLabel("Start from a template:"))
-        left.addWidget(self.tpl)
-        b = QPushButton("Add from template"); b.clicked.connect(lambda: self.add_text(C.TEXT_TEMPLATES[self.tpl.currentText()]))
-        left.addWidget(b)
-        self.text_hint = QLabel(f"Up to {C.MAX_TEXTS} texts. Pick a position, an animation, and/or let it hang "
-                                f"from a thread and swing.")
-        self.text_hint.setWordWrap(True); self.text_hint.setStyleSheet("color:#888;"); left.addWidget(self.text_hint)
+    def _update_seq_play_btn(self, playing):
+        self.seq_play_btn.setText("\u23f8 Pause" if playing else "\u25b6 Play")
 
-        sc = QScrollArea(); sc.setWidgetResizable(True); lay.addWidget(sc, 3)
-        page = QWidget(); pl = QVBoxLayout(page)
-        for grp in ("Text", "Position", "Animation", "Swing"):
-            box = QGroupBox({"Text": "Text && look", "Position": "Position", "Animation": "Animation",
-                             "Swing": "Swing (hang from a thread)"}[grp])
-            fl = QFormLayout(box)
-            for s in C.TEXT_SCHEMA:
-                if s["group"] != grp:
-                    continue
-                wdg = make_widget(s, s["default"], lambda v, k=s["key"]: self._text_changed(k, v))
-                self.text_widgets[s["key"]] = wdg
-                if s["type"] == "bool":
-                    wdg.setText(s["label"]); fl.addRow(wdg)
-                else:
-                    fl.addRow(s["label"], wdg)
-            pl.addWidget(box)
-        pl.addStretch(1); sc.setWidget(page)
-        self.text_form = page
-        return w
+    def _toggle_seq_playing(self):
+        if not self.cur or self.cur not in SEQUENCES:
+            return
+        self.pet_widgets["seq_playing"].setChecked(not self.pet_widgets["seq_playing"].isChecked())
 
-    def _text_label(self, i):
-        t = self.cfg["texts"][i]["text"].replace("\n", " ")
-        return f"{i + 1}. {t[:26] or '(empty)'}"
-
-    def _rebuild_text_list(self, select=-1):
-        self.text_list.blockSignals(True)
-        self.text_list.clear()
-        for i, tc in enumerate(self.cfg["texts"]):
-            it = QListWidgetItem(self._text_label(i))
-            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-            it.setCheckState(Qt.Checked if tc["enabled"] else Qt.Unchecked)
-            self.text_list.addItem(it)
-        self.text_list.blockSignals(False)
-        self.cur_text = select if 0 <= select < len(self.cfg["texts"]) else (0 if self.cfg["texts"] else -1)
-        if self.cur_text >= 0:
-            self.text_list.setCurrentRow(self.cur_text)
-        self._load_text(self.cur_text)
-
-    def _load_text(self, i):
-        has = 0 <= i < len(self.cfg["texts"])
-        self.text_form.setEnabled(has)
-        was = self._loading; self._loading = True
+    def shuffle(self):
+        """Replace whatever's currently enabled with 10 randomly chosen objects."""
+        ids = list(self.items.keys())
+        random.shuffle(ids)
+        pick = set(ids[:10])
+        self.list.blockSignals(True)
         try:
-            tc = self.cfg["texts"][i] if has else C.TEXT_DEFAULTS
-            for k, wdg in self.text_widgets.items():
-                wdg.set(tc[k])
+            for pid, it in self.items.items():
+                it.setCheckState(Qt.Checked if pid in pick else Qt.Unchecked)
+                self._pet(pid)["enabled"] = pid in pick
         finally:
-            self._loading = was
-
-    def _select_text(self, row):
-        self.cur_text = row; self._load_text(row)
-
-    def _text_changed(self, key, val):
-        if self._loading or not (0 <= self.cur_text < len(self.cfg["texts"])):
-            return
-        self.cfg["texts"][self.cur_text][key] = val
-        it = self.text_list.item(self.cur_text)
-        if key == "text" and it:
-            it.setText(self._text_label(self.cur_text))
-        if key == "enabled" and it:
-            self.text_list.blockSignals(True); it.setCheckState(Qt.Checked if val else Qt.Unchecked); self.text_list.blockSignals(False)
+            self.list.blockSignals(False)
+        if self.cur:
+            was = self._loading; self._loading = True
+            try: self.pet_widgets["enabled"].set(self._pet(self.cur)["enabled"])
+            finally: self._loading = was
         self._update_status(); self._touch()
-
-    def _text_item_toggled(self, it):
-        i = self.text_list.row(it)
-        if 0 <= i < len(self.cfg["texts"]):
-            self.cfg["texts"][i]["enabled"] = it.checkState() == Qt.Checked
-            if i == self.cur_text:
-                self._load_text(i)
-            self._update_status(); self._touch()
-
-    def add_text(self, over=None):
-        if len(self.cfg["texts"]) >= C.MAX_TEXTS:
-            QMessageBox.information(self, "Limit reached", f"You can have up to {C.MAX_TEXTS} custom texts.")
-            return
-        tc = dict(C.TEXT_DEFAULTS); tc.update(over or {})
-        self.cfg["texts"].append(C.sanitize({"texts": [tc]})["texts"][0])
-        self._rebuild_text_list(select=len(self.cfg["texts"]) - 1)
-        self._update_status(); self._touch()
-
-    def dup_text(self):
-        i = self.cur_text
-        if 0 <= i < len(self.cfg["texts"]) and len(self.cfg["texts"]) < C.MAX_TEXTS:
-            self.cfg["texts"].insert(i + 1, dict(self.cfg["texts"][i]))
-            self._rebuild_text_list(select=i + 1); self._update_status(); self._touch()
-
-    def remove_text(self):
-        i = self.cur_text
-        if 0 <= i < len(self.cfg["texts"]):
-            del self.cfg["texts"][i]
-            self._rebuild_text_list(select=min(i, len(self.cfg["texts"]) - 1)); self._update_status(); self._touch()
-
-    def move_text(self, d):
-        i, j = self.cur_text, self.cur_text + d
-        t = self.cfg["texts"]
-        if 0 <= i < len(t) and 0 <= j < len(t):
-            t[i], t[j] = t[j], t[i]
-            self._rebuild_text_list(select=j); self._touch()
 
     # ───────────── global option tabs ─────────────
+    def _settings_tab(self):
+        """One merged, simplified tab for what used to be three separate
+        tabs (General / Appearance / Behaviour) - same settings, grouped
+        under headings inside a single scrollable page."""
+        sc = QScrollArea(); sc.setWidgetResizable(True)
+        page = QWidget(); pl = QVBoxLayout(page)
+        for grp in ("General", "Appearance", "Behaviour"):
+            box = QGroupBox(grp)
+            form = QFormLayout(box)
+            for s in C.SCHEMA:
+                if s["group"] != grp:
+                    continue
+                wdg = make_widget(s, s["default"], lambda v, k=s["key"]: self._global_changed(k, v))
+                self.widgets[s["key"]] = wdg
+                if s["type"] == "bool":
+                    wdg.setText(s["label"]); form.addRow(wdg)
+                else:
+                    form.addRow(s["label"], wdg)
+            pl.addWidget(box)
+        pl.addStretch(1)
+        sc.setWidget(page)
+        return sc
+
     def _form_tab(self, group):
         page = QWidget(); form = QFormLayout(page)
         for s in C.SCHEMA:
@@ -412,8 +355,8 @@ class SettingsDialog(QDialog):
         else:
             self._touch()
 
-    # ───────────── Info tab (slim) ─────────────
-    def _info_tab(self):
+    # ───────────── About tab (slim) ─────────────
+    def _about_tab(self):
         page = QWidget(); outer = QVBoxLayout(page); outer.setContentsMargins(18, 14, 18, 14)
         card = QFrame(); card.setObjectName("card"); cl = QHBoxLayout(card); cl.setContentsMargins(18, 16, 18, 16)
         self.info_icon = QLabel(); self.info_icon.setFixedSize(84, 84); self.info_icon.setAlignment(Qt.AlignCenter)
@@ -448,7 +391,7 @@ class SettingsDialog(QDialog):
             f"<div style='font-size:22px;font-weight:bold;color:{acc}'>{C.APP_NAME}</div>"
             f"<div style='color:{mut}'>Version {C.VERSION} &middot; "
             f"<a style='color:{mut}' href='{AI.LICENSE_URL}'>{AI.LICENSE_NAME}</a></div>"
-            f"<p>{AI.APP_TAGLINE}.<br>{n} objects &middot; custom text &middot; "
+            f"<p>{AI.APP_TAGLINE}.<br>{n} objects &middot; click one to hear its name &middot; "
             f"{len(C.SCHEMA)} global settings &middot; {len(C.PET_SCHEMA)} per object.</p>"
             f"<div style='color:{acc}'>{AI.PLEDGE}</div>")
         self.info_dev.setText(
@@ -505,6 +448,10 @@ class SettingsDialog(QDialog):
         try:
             for k, wdg in self.pet_widgets.items():
                 wdg.set(pc[k])
+            is_seq = pid in SEQUENCES
+            self.seq_box.setVisible(is_seq)
+            if is_seq:
+                self._update_seq_play_btn(pc.get("seq_playing", False))
         finally:
             self._loading = was
 
@@ -516,6 +463,8 @@ class SettingsDialog(QDialog):
             self.list.blockSignals(True)
             try: self.items[self.cur].setCheckState(Qt.Checked if val else Qt.Unchecked)
             finally: self.list.blockSignals(False)
+        if key == "seq_playing":
+            self._update_seq_play_btn(val)
         self._update_status(); self._touch()
 
     def reset_pet(self):
@@ -536,29 +485,6 @@ class SettingsDialog(QDialog):
         # which looks exactly like "the category dropdown doesn't work".
         self.list.doItemsLayout()
 
-    def _set_enabled(self, ids):
-        ids = set(ids)
-        for pid, it in self.items.items():
-            it.setCheckState(Qt.Checked if pid in ids else Qt.Unchecked)
-
-    def use_preset(self):
-        ids = PRESETS[self.presetbox.currentText()]
-        self._set_enabled(ids)
-        # A preset only changes which checkboxes are ticked - it was never
-        # meant to filter the list down to just those objects (that's what
-        # the search box and category dropdown are for), but with 121
-        # objects and no active filter the newly-(un)ticked ones can be
-        # scrolled off-screen, making it look like nothing happened. Clear
-        # any active filter and jump to the first object this preset turns
-        # on, so the result is immediately visible either way.
-        self.search.clear()
-        self.catbox.setCurrentIndex(0)   # "All categories"
-        if ids and ids[0] in self.items:
-            self.list.scrollToItem(self.items[ids[0]])
-
-    def surprise(self):
-        self._set_enabled(random.sample(list(REGISTRY), 6))
-
     def bulk(self, on):
         for it in self.items.values():
             if not it.isHidden():
@@ -566,14 +492,13 @@ class SettingsDialog(QDialog):
 
     def _update_status(self):
         n = sum(1 for d in self.cfg["pets"].values() if d.get("enabled"))
-        nt = sum(1 for t in self.cfg["texts"] if t.get("enabled"))
         cap = self.cfg["max_active"]
-        warn = f"  -  only the first {cap} objects are shown (raise 'Max pets' in General)" if n > cap else ""
-        self.status.setText(f"{n} object(s), {nt} text(s) selected{warn}")
+        warn = f"  -  only the first {cap} objects are shown (raise 'Max pets' in Settings)" if n > cap else ""
+        self.status.setText(f"{n} object(s) selected{warn}")
 
     # ───────────── actions ─────────────
     def reset_all(self):
-        if QMessageBox.question(self, "Reset", "Reset every setting to default (objects, texts, badge, options)?") == QMessageBox.Yes:
+        if QMessageBox.question(self, "Reset", "Reset every setting to default (objects, badge, options)?") == QMessageBox.Yes:
             self.load(C.sanitize({})); self._touch()
 
     def export_cfg(self):

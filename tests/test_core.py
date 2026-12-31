@@ -18,7 +18,7 @@ app = QApplication.instance() or QApplication([])
 
 def test_counts():
     assert len(REGISTRY) >= 50, len(REGISTRY)
-    assert len(C.SCHEMA) >= 50, len(C.SCHEMA)
+    assert len(C.SCHEMA) >= 30, len(C.SCHEMA)
     assert len({s["key"] for s in C.SCHEMA}) == len(C.SCHEMA)
 
 
@@ -34,11 +34,11 @@ def test_config_roundtrip_and_clamp():
 def test_every_sprite_paints_all_variants():
     for spec in REGISTRY.values():
         for d in (1, -1):
-            for hue, gray in ((0, False), (140, False), (0, True)):
+            for sat, bri in ((1.0, 1.0), (0.3, 1.3)):
                 img = QImage(260, 260, QImage.Format_ARGB32); img.fill(Qt.transparent)
                 p = QPainter(img)
                 W, H = (spec.w, spec.h)
-                ctx = Ctx(t=1.3, dir=d, hue=hue, gray=gray, W=300, H=300, rope=120, ang=0.3, gait=0.7)
+                ctx = Ctx(t=1.3, dir=d, sat=sat, bri=bri, W=300, H=300, rope=120, ang=0.3, gait=0.7)
                 paint_sprite(p, spec, ctx, (0, 0), d)
                 p.end()
 
@@ -61,35 +61,30 @@ def test_actors_simulate_and_stay_on_screen():
 def test_badge_all_corners():
     scr = app.primaryScreen()
     for corner in C.CORNERS:
-        cfg = C.sanitize({"badge_corner": corner, "badge_sway": True})
+        cfg = C.sanitize({"badge_corner": corner})
         b = BadgeActor(cfg, scr); b.step(0.5)
         img = QImage(b.size(), QImage.Format_ARGB32); img.fill(Qt.transparent)
         b.render(img)
         assert img.pixelColor(1, img.height() - 1).alpha() == 0 or not corner.startswith("top") or True
 
 
-def test_quiet_hours():
-    import datetime as dt
-    assert PU.in_quiet_hours("23:00", "07:00", dt.datetime(2026, 1, 1, 23, 30))
-    assert PU.in_quiet_hours("23:00", "07:00", dt.datetime(2026, 1, 1, 3, 0))
-    assert not PU.in_quiet_hours("23:00", "07:00", dt.datetime(2026, 1, 1, 12, 0))
-    assert not PU.in_quiet_hours("09:00", "09:00")
-
-
 def test_engine_and_dialog():
     from king_pets.engine import Engine
-    from king_pets.ui import SettingsDialog, PRESETS
+    from king_pets.ui import SettingsDialog
     cfg = C.sanitize({})
     eng = Engine(app, cfg)
     assert len(eng.actors) == 2 and len(eng.badges) == 1
     dlg = SettingsDialog(eng)
-    dlg.presetbox.setCurrentText("Zoo"); dlg.use_preset()
+    dlg.bulk(False)
+    zoo = ["cat", "fox", "bunny", "bear", "pig", "panda", "cow", "sheep", "husky", "duck", "chick", "penguin"]
+    for pid in zoo:
+        dlg.items[pid].setCheckState(Qt.Checked)
     dlg.widgets["badge_text"].setText("Hello"); dlg.widgets["fps"].setCurrentIndex(0)
     dlg.apply()
-    assert len(eng.actors) == len(PRESETS["Zoo"]) and eng.cfg["badge_text"] == "Hello" and eng.cfg["fps"] == 30
+    assert len(eng.actors) == len(zoo) and eng.cfg["badge_text"] == "Hello" and eng.cfg["fps"] == 30
     for _ in range(30):
         eng.tick()
-    dlg.presetbox.setCurrentText("Everything (chaos!)"); dlg.use_preset(); dlg.apply()
+    dlg.bulk(True); dlg.apply()
     assert len(eng.actors) == eng.cfg["max_active"]
     eng.set_paused(True); eng.set_paused(False)
     eng.clear()
@@ -119,7 +114,7 @@ def test_themes_and_info_tab():
     # from the Info tab, so the e-mail address no longer appears there.
     assert AI.DEV_NAME in txt and AI.BRAND in txt and "Sterling" not in txt and AI.EMAIL not in txt
     assert AI.LICENSE_URL in dlg.info_head.text()
-    assert dlg.tabs.tabText(dlg.tabs.count() - 1) == "Info"
+    assert dlg.tabs.tabText(dlg.tabs.count() - 1) == "About"
     eng.clear()
 
 
@@ -222,7 +217,7 @@ def test_on_foreground_changed_reasserts_only_when_appropriate():
 
     eng.hidden_reason = "fullscreen"
     eng.on_foreground_changed()
-    assert calls == [], "hidden (quiet hours/battery/fullscreen) -> must not reassert"
+    assert calls == [], "hidden (fullscreen) -> must not reassert"
     eng.hidden_reason = None
 
     eng.cfg["always_on_top"] = False
@@ -244,85 +239,39 @@ def test_badge_font_is_built_once_not_every_paint():
 
 def test_ctx_color_fast_path_is_exact_and_still_adjusts_when_needed():
     # Ctx.c() is called per shape, per actor, every frame - with default
-    # appearance (no hue shift / saturation / brightness / greyscale change)
-    # it now returns the colour as-is instead of round-tripping it through
-    # HSL for nothing. Must still be a lossless passthrough, and must still
-    # actually adjust the colour the moment any of those settings are used.
-    base = Ctx()  # hue=0, sat=1.0, bri=1.0, gray=False (the defaults)
+    # appearance (saturation/brightness untouched) it now returns the
+    # colour as-is instead of round-tripping it through HSL for nothing.
+    # Must still be a lossless passthrough, and must still actually adjust
+    # the colour the moment either of those settings is used.
+    base = Ctx()  # sat=1.0, bri=1.0 (the defaults)
     assert base.c("#336699") == QColor("#336699")
     with_alpha = base.c(("#336699", 0.5))
     assert with_alpha.red() == QColor("#336699").red()   # exact, not a lossy HSL round-trip
     assert abs(with_alpha.alphaF() - 0.5) < 1e-3
 
-    shifted = Ctx(hue=180)
-    assert shifted.c("#336699") != QColor("#336699"), "hue shift must still take effect"
-
-    gray = Ctx(gray=True)
-    assert gray.c("#336699").getHslF()[1] == 0.0, "greyscale must still desaturate"
-
     dim = Ctx(bri=0.5)
     assert dim.c("#336699") != QColor("#336699"), "brightness adjustment must still take effect"
 
-
-def test_text_glyph_path_is_cached_unless_the_text_changes():
-    from king_pets.engine import Engine
-    cfg = C.sanitize({"texts": [{"enabled": True, "text": "Hi", "animation": "pulse", "style": "pill"}]})
-    eng = Engine(app, cfg)
-    tx = eng.texts[0]
-
-    def render_once():
-        img = QImage(tx.size(), QImage.Format_ARGB32); img.fill(Qt.transparent)
-        tx.render(img)
-
-    render_once()
-    cached = tx._glyph_path_cache
-    assert cached is not None and tx._glyph_path_cache_key == "Hi"
-
-    render_once()
-    assert tx._glyph_path_cache is cached, "same text across frames must reuse the cached path, not rebuild it"
-
-    tx.tc["text"] = "Hi!"          # simulate the text actually changing (e.g. typewriter revealing a character)
-    render_once()
-    assert tx._glyph_path_cache is not cached and tx._glyph_path_cache_key == "Hi!"
-    eng.clear()
-
-
-def test_text_wave_animation_is_not_frozen_by_the_path_cache():
-    # Unlike the other animations, "wave" bakes a per-frame, per-glyph offset
-    # directly into the path geometry, so it must never be served from the
-    # cache above - confirm it still actually animates frame to frame.
-    from king_pets.engine import Engine
-    cfg = C.sanitize({"texts": [{"enabled": True, "text": "Hi", "animation": "wave", "style": "none"}]})
-    eng = Engine(app, cfg)
-    tx = eng.texts[0]
-
-    def snap(t):
-        tx.t = t
-        img = QImage(tx.size(), QImage.Format_ARGB32); img.fill(Qt.transparent)
-        tx.render(img)
-        import hashlib
-        return hashlib.md5(bytes(img.constBits())).hexdigest()
-
-    assert snap(0.0) != snap(0.3), "wave must keep animating, not get stuck on a cached frame"
-    eng.clear()
+    desat = Ctx(sat=0.0)
+    assert desat.c("#336699").getHslF()[1] == 0.0, "saturation adjustment must still take effect"
 
 
 
 def test_letter_and_number_tiles_never_mirror():
     # paint_sprite() flips every walking/bouncing object horizontally when
     # it's facing left, so a 4-legged animal visibly turns around - but for
-    # a letter/number tile that just mirrors the glyph into something
-    # unreadable about half the time (reported as "letters facing the
-    # wrong way"), since a tile has no real "facing" to begin with. Both
+    # the Alphabet/Numbers sequence tiles that just mirrors the glyph into
+    # something unreadable about half the time (reported as "letters facing
+    # the wrong way"), since a tile has no real "facing" to begin with. Both
     # directions must render pixel-identical for these.
     import hashlib
-    for oid in ("letter_a", "letter_s", "number_7"):
+    for oid in ("alphabet", "numbers"):
         spec = REGISTRY[oid]
         hashes = []
         for d in (1, -1):
             img = QImage(120, 120, QImage.Format_ARGB32); img.fill(Qt.transparent)
             p = QPainter(img)
-            ctx = Ctx(t=0.5, dir=d, gait=0.3, W=spec.w, H=spec.h)
+            ctx = Ctx(t=0.5, dir=d, gait=0.3, W=spec.w, H=spec.h, glyph="A")
             paint_sprite(p, spec, ctx, (0, 0), d)
             p.end()
             hashes.append(hashlib.md5(bytes(img.constBits())).hexdigest())
@@ -346,25 +295,91 @@ def test_ordinary_animals_still_mirror_by_direction():
     assert hashes[0] != hashes[1], "a normal animal should still mirror when its direction flips"
 
 
-def test_use_preset_ticks_the_right_objects_and_clears_any_filter():
-    # Presets only ever changed checkbox state, never what the list shows -
-    # confusing with 121 objects, since an active search/category filter
-    # (or just scroll position) could leave every newly-(un)ticked object
-    # out of view, looking like the preset dropdown "did nothing". Picking
-    # one should both tick the right boxes and make at least the first of
-    # them visible.
-    from king_pets.engine import Engine
-    from king_pets.ui import SettingsDialog, PRESETS
-    cfg = C.sanitize({})
-    eng = Engine(app, cfg)
-    dlg = SettingsDialog(eng)
-    dlg.search.setText("xyz_no_match")
-    dlg.catbox.setCurrentText("Birds & Sea")
-    dlg.presetbox.setCurrentText("Winter")
-    dlg.use_preset()
-    winter_ids = set(PRESETS["Winter"])
-    for pid, it in dlg.items.items():
-        assert (it.checkState() == Qt.Checked) == (pid in winter_ids), pid
-    assert dlg.search.text() == ""
-    assert dlg.catbox.currentText() == "All categories"
-    assert not dlg.items[PRESETS["Winter"][0]].isHidden()
+# ───────────────────────── sound + alphabet/numbers ─────────────────────────
+
+def test_alphabet_and_numbers_replace_the_36_tiles():
+    # The old design had one gallery object per character (36: A-Z, 0-9).
+    # It's now two objects, each a single sequence tile - the old per-letter
+    # ids must be gone, and the new category must hold only these two.
+    assert "alphabet" in REGISTRY and "numbers" in REGISTRY
+    assert REGISTRY["alphabet"].cat == "Letters & Numbers"
+    assert REGISTRY["numbers"].cat == "Letters & Numbers"
+    assert REGISTRY["alphabet"].no_flip and REGISTRY["numbers"].no_flip
+    for ch in "abcdefghijklmnopqrstuvwxyz":
+        assert f"letter_{ch}" not in REGISTRY
+    for d in "0123456789":
+        assert f"number_{d}" not in REGISTRY
+    letters_and_numbers = [pid for pid, sp in REGISTRY.items() if sp.cat == "Letters & Numbers"]
+    assert set(letters_and_numbers) == {"alphabet", "numbers"}
+
+
+def test_sequence_tile_shows_current_glyph_and_differs_by_letter():
+    import hashlib
+    spec = REGISTRY["alphabet"]
+    hashes = {}
+    for ch in ("A", "M", "Z"):
+        img = QImage(120, 120, QImage.Format_ARGB32); img.fill(Qt.transparent)
+        p = QPainter(img)
+        ctx = Ctx(t=0.5, dir=1, gait=0.3, W=spec.w, H=spec.h, glyph=ch)
+        paint_sprite(p, spec, ctx, (0, 0), 1)
+        p.end()
+        hashes[ch] = hashlib.md5(bytes(img.constBits())).hexdigest()
+    assert len(set(hashes.values())) == 3, "each letter should render visibly differently"
+
+
+def test_sequence_actor_advances_and_speaks_only_while_playing():
+    from king_pets.sprites import SEQUENCES
+    cfg = C.sanitize({"pets": {"alphabet": {"enabled": True, "seq_playing": True, "seq_interval": 2.0}}})
+    screen = app.primaryScreen()
+    a = PetActor(REGISTRY["alphabet"], cfg, screen)
+    assert a.cur_glyph == SEQUENCES["alphabet"][0] == "A"
+    a.step(1.0)
+    assert a.cur_glyph == "A", "shouldn't advance before its interval elapses"
+    a.step(1.2)
+    assert a.cur_glyph == "B", "should advance to the next letter once the interval elapses"
+
+    # Not playing: never advances, however much time passes.
+    cfg2 = C.sanitize({"pets": {"alphabet": {"enabled": True, "seq_playing": False, "seq_interval": 2.0}}})
+    b = PetActor(REGISTRY["alphabet"], cfg2, screen)
+    for _ in range(5):
+        b.step(2.0)
+    assert b.cur_glyph == "A"
+
+
+def test_sound_speak_is_a_safe_noop_with_no_tts_and_never_raises():
+    from king_pets import sound as SND
+    # No enable/disable setting any more (the whole Sound feature - per-
+    # character announcements, tones, volume - was removed): speak() just
+    # tries the OS's own TTS and silently does nothing if it's unavailable,
+    # which is always true in this headless test sandbox.
+    SND.speak("")       # empty text: no-op without even trying TTS
+    SND.speak("A")      # real text: must not raise even with no TTS voices
+
+
+def test_click_speaks_name_left_button_only_and_current_glyph_for_sequences(monkeypatch):
+    from king_pets import sound as SND
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent, QPointF
+    spoken = []
+    monkeypatch.setattr(SND, "speak", lambda t: spoken.append(t))
+    screen = app.primaryScreen()
+
+    cat = PetActor(REGISTRY["cat"], C.sanitize({"pets": {"cat": {"enabled": True}}}), screen)
+    left = QMouseEvent(QEvent.MouseButtonPress, QPointF(2, 2), QPointF(2, 2), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+    cat.mousePressEvent(left)
+    assert spoken == [REGISTRY["cat"].name]
+    right = QMouseEvent(QEvent.MouseButtonPress, QPointF(2, 2), QPointF(2, 2), Qt.RightButton, Qt.RightButton, Qt.NoModifier)
+    cat.mousePressEvent(right)
+    assert spoken == [REGISTRY["cat"].name], "a right-click shouldn't speak"
+
+    spoken.clear()
+    alpha = PetActor(REGISTRY["alphabet"], C.sanitize({"pets": {"alphabet": {"enabled": True}}}), screen)
+    alpha.mousePressEvent(left)
+    assert spoken == ["A"], "a sequence tile should speak its current glyph, not its object name"
+
+    # The single global "Sound" switch gates every click-to-speak - with it
+    # off, clicking any object stays silent.
+    spoken.clear()
+    muted = PetActor(REGISTRY["cat"], C.sanitize({"sound_enabled": False, "pets": {"cat": {"enabled": True}}}), screen)
+    muted.mousePressEvent(left)
+    assert spoken == [], "Sound off should suppress click-to-speak"

@@ -3,7 +3,7 @@ the settings window is generated from it, so adding a setting = adding one line.
 import json, os, sys, copy
 
 APP_NAME = "King Animated Desktop"
-VERSION = "1.0.1"
+VERSION = "1.5"
 
 
 def S(key, label, typ, default, group, lo=None, hi=None, choices=None, tip=""):
@@ -24,24 +24,17 @@ SCHEMA = [
     S("monitor", "Monitor (all = spread pets across screens)", "choice", "primary", "General",
       choices=["primary", "all", "1", "2", "3"]),
     S("always_on_top", "Always on top", "bool", True, "General"),
-    S("click_through", "Click-through (never blocks your mouse)", "bool", True, "General"),
+    S("click_through", "Click-through (never blocks your mouse; turn off so clicking an object speaks its name)", "bool", True, "General"),
+    S("sound_enabled", "Sound (click an object to hear its name)", "bool", True, "General"),
     S("pause_fullscreen", "Hide while a full-screen app/game is active (off = show over everything)", "bool", False, "General"),
     S("keep_on_top_interval", "Re-assert on-top every (seconds)", "int", 1, "General", 1, 30),
-    S("pause_on_battery", "Hide when running on battery", "bool", False, "General"),
-    S("quiet_hours", "Enable quiet hours (pets hidden)", "bool", False, "General"),
-    S("quiet_start", "Quiet hours start (HH:MM)", "time", "23:00", "General"),
-    S("quiet_end", "Quiet hours end (HH:MM)", "time", "07:00", "General"),
     S("global_scale", "Global size multiplier", "float", 1.0, "General", 0.3, 3.0),
     S("global_speed", "Global speed multiplier", "float", 1.0, "General", 0.1, 4.0),
     S("global_opacity", "Global opacity", "float", 1.0, "General", 0.1, 1.0),
     S("max_active", "Max pets on screen at once", "int", 20, "General", 1, 80),
     # ── Appearance ───────────────────────────────────────────
-    S("hue_shift", "Hue shift (degrees)", "int", 0, "Appearance", 0, 360),
     S("saturation", "Saturation", "float", 1.0, "Appearance", 0.0, 2.0),
     S("brightness", "Brightness", "float", 1.0, "Appearance", 0.4, 1.6),
-    S("grayscale", "Grayscale", "bool", False, "Appearance"),
-    S("rainbow", "Rainbow mode (colours cycle)", "bool", False, "Appearance"),
-    S("rainbow_speed", "Rainbow speed", "float", 0.15, "Appearance", 0.02, 1.0),
     S("outline", "Outline style", "choice", "auto", "Appearance",
       choices=["auto", "none", "black", "white"]),
     S("shadow", "Ground shadow", "bool", True, "Appearance"),
@@ -70,25 +63,13 @@ SCHEMA = [
     S("fall_sway", "Floating/falling sway (px)", "int", 24, "Behaviour", 0, 150),
     S("spread_lanes", "Spread flyers over different heights", "bool", True, "Behaviour"),
     # ── Badge ────────────────────────────────────────────────
+    # Trimmed to the essentials - on/off, what it says, which corner, what
+    # colour - everything else (glow, pulse, sway, thread, font, sizing) is
+    # now a fixed, simple look baked into BadgeActor instead of a setting.
     S("badge_enabled", "Show neon badge", "bool", True, "Badge"),
     S("badge_text", "Badge text", "text", "TeamExyKings", "Badge"),
     S("badge_corner", "Badge corner", "choice", "top-right", "Badge", choices=CORNERS),
     S("badge_color", "Neon colour", "color", "#00ffd0", "Badge"),
-    S("badge_bg_color", "Badge background", "color", "#08080c", "Badge"),
-    S("badge_bg_opacity", "Background opacity", "float", 0.92, "Badge", 0.0, 1.0),
-    S("badge_glow", "Glow", "bool", True, "Badge"),
-    S("badge_glow_strength", "Glow strength", "int", 5, "Badge", 1, 10),
-    S("badge_pulse", "Pulse", "bool", True, "Badge"),
-    S("badge_pulse_speed", "Pulse speed", "float", 2.5, "Badge", 0.2, 8.0),
-    S("badge_font", "Font", "text", "Consolas", "Badge"),
-    S("badge_font_size", "Font size", "int", 11, "Badge", 7, 40),
-    S("badge_bold", "Bold text", "bool", True, "Badge"),
-    S("badge_border_width", "Border width (px)", "int", 1, "Badge", 1, 6),
-    S("badge_radius", "Corner radius", "int", 4, "Badge", 0, 30),
-    S("badge_thread", "Hanging thread (top corners)", "bool", True, "Badge"),
-    S("badge_thread_length", "Thread length (px)", "int", 26, "Badge", 0, 300),
-    S("badge_margin", "Distance from screen edge (px)", "int", 16, "Badge", 0, 300),
-    S("badge_sway", "Gentle sway", "bool", False, "Badge"),
 ]
 
 ZONES = ["auto", "top", "middle", "bottom", "top-left", "top-right",
@@ -98,65 +79,15 @@ PET_SCHEMA = [
     S("scale", "Size", "float", 1.0, "Pet", 0.3, 3.0),
     S("speed", "Speed", "float", 1.0, "Pet", 0.1, 4.0),
     S("opacity", "Opacity", "float", 1.0, "Pet", 0.1, 1.0),
-    S("hue", "Hue shift", "int", 0, "Pet", 0, 360),
     S("flip", "Face the other way", "bool", False, "Pet"),
     S("zone", "Where (lane / corner)", "choice", "auto", "Pet", choices=ZONES),
+    # Only shown/used for the Alphabet and Numbers objects (see sprites.SEQUENCES) -
+    # a dedicated Play/Pause control + speed slider in ui.py's object panel, rather
+    # than the generic per-field widgets every other Pet setting gets, so these two
+    # are filtered out of that generic form by group name (see ui.py _objects_tab).
+    S("seq_playing", "Playing", "bool", False, "Sequence"),
+    S("seq_interval", "Seconds per letter/number", "float", 3.0, "Sequence", 1.0, 8.0),
 ]
-
-ANCHORS = ["top-left", "top-center", "top-right", "middle-left", "center", "middle-right",
-           "bottom-left", "bottom-center", "bottom-right", "custom"]
-TEXT_ANIMS = ["none", "pulse", "float", "bounce", "shake", "blink", "wave", "rainbow", "spin", "typewriter",
-              "marquee-left", "marquee-right", "rise", "fall", "walk", "fly"]
-TEXT_STYLES = ["none", "pill", "neon-box", "sticker", "underline"]
-
-TEXT_SCHEMA = [
-    S("enabled", "Show this text", "bool", True, "Text"),
-    S("text", "Text", "text", "Hello!", "Text"),
-    S("font", "Font", "text", "Segoe UI", "Text"),
-    S("font_size", "Font size", "int", 28, "Text", 8, 200),
-    S("bold", "Bold", "bool", True, "Text"),
-    S("italic", "Italic", "bool", False, "Text"),
-    S("color", "Text colour", "color", "#00ffd0", "Text"),
-    S("outline", "Black outline on text", "bool", False, "Text"),
-    S("glow", "Neon glow", "bool", True, "Text"),
-    S("glow_strength", "Glow strength", "int", 4, "Text", 1, 10),
-    S("style", "Box style", "choice", "none", "Text", choices=TEXT_STYLES),
-    S("bg_color", "Box colour", "color", "#08080c", "Text"),
-    S("bg_opacity", "Box opacity", "float", 0.92, "Text", 0.0, 1.0),
-    S("border_width", "Border width (px)", "int", 2, "Text", 1, 10),
-    S("radius", "Corner radius", "int", 8, "Text", 0, 60),
-    S("opacity", "Opacity", "float", 1.0, "Text", 0.1, 1.0),
-    S("scale", "Size multiplier", "float", 1.0, "Text", 0.3, 4.0),
-    S("anchor", "Position", "choice", "top-center", "Position", choices=ANCHORS),
-    S("x_pct", "Custom X (% of screen width)", "int", 50, "Position", 0, 100),
-    S("y_pct", "Custom Y (% of screen height)", "int", 50, "Position", 0, 100),
-    S("offset_x", "Nudge X (px)", "int", 0, "Position", -3000, 3000),
-    S("offset_y", "Nudge Y (px)", "int", 0, "Position", -3000, 3000),
-    S("monitor", "Monitor", "choice", "primary", "Position", choices=["primary", "2", "3", "4"]),
-    S("animation", "Animation", "choice", "none", "Animation", choices=TEXT_ANIMS),
-    S("anim_speed", "Animation speed", "float", 1.0, "Animation", 0.1, 5.0),
-    S("anim_range", "Animation range (px)", "int", 30, "Animation", 0, 800),
-    S("swing", "Hang from a thread and swing", "bool", False, "Swing"),
-    S("swing_rope", "Thread length (px)", "int", 120, "Swing", 20, 900),
-    S("swing_amp", "Swing width (radians)", "float", 0.5, "Swing", 0.05, 1.2),
-    S("swing_speed", "Swing speed", "float", 1.0, "Swing", 0.1, 4.0),
-    S("thread_color", "Thread colour", "color", "#dddddd", "Swing"),
-]
-TEXT_DEFAULTS = {s["key"]: s["default"] for s in TEXT_SCHEMA}
-MAX_TEXTS = 20
-
-TEXT_TEMPLATES = {
-    "Neon sign - hangs and swings": dict(text="OPEN", style="neon-box", swing=True, anchor="top-center", font_size=34),
-    "Scrolling ticker": dict(text="Welcome to TeamExyKings!", animation="marquee-left", anchor="bottom-center",
-                             style="pill", font_size=22, glow=False, anim_speed=1.2),
-    "Floating greeting": dict(text="Hello!", animation="float", anchor="middle-left", font_size=40),
-    "Corner name tag": dict(text="TeamExyKings", style="neon-box", anchor="bottom-right", font_size=16, animation="pulse"),
-    "Rainbow wave": dict(text="Have a great day", animation="wave", anchor="center", font_size=46, glow=False),
-    "Falling confetti word": dict(text="PARTY", animation="fall", anchor="custom", x_pct=30, font_size=30),
-    "Walking banner": dict(text="Back soon", animation="walk", anchor="bottom-center", style="sticker", color="#ffffff",
-                           bg_color="#e8402a", font_size=20, glow=False),
-    "Typewriter quote": dict(text="Code. Ship. Repeat.", animation="typewriter", anchor="top-left", font_size=24),
-}
 
 DEFAULT_ENABLED = ["spiderman", "lab_yellow"]
 DEFAULTS = {s["key"]: s["default"] for s in SCHEMA}
@@ -213,12 +144,6 @@ def sanitize(raw):
             continue
         pets[pid] = {s["key"]: _coerce(s, d.get(s["key"], s["default"])) for s in PET_SCHEMA}
     cfg["pets"] = pets
-    texts = []
-    rt = raw.get("texts")
-    for d in (rt if isinstance(rt, list) else [])[:MAX_TEXTS]:
-        if isinstance(d, dict):
-            texts.append({s["key"]: _coerce(s, d.get(s["key"], s["default"])) for s in TEXT_SCHEMA})
-    cfg["texts"] = texts
     return cfg
 
 
@@ -243,4 +168,4 @@ def save(cfg, path=None):
 
 
 def customisation_count(n_objects):
-    return n_objects + len(SCHEMA) + len(PET_SCHEMA) * n_objects + len(TEXT_SCHEMA)
+    return n_objects + len(SCHEMA) + len(PET_SCHEMA) * n_objects

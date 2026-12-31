@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from king_pets import config as C, platform_utils as PU, about_info as AI
 from king_pets.engine import Engine
 from king_pets.actors import TextActor
-from king_pets.ui import SettingsDialog, PRESETS, SliderSpin, ColorButton
+from king_pets.ui import SettingsDialog, SliderSpin, ColorButton
 
 app = QApplication.instance() or QApplication([])
 
@@ -48,34 +48,19 @@ TEXT_CASES = {
     "font": ({}, dict(font="DejaVu Serif"), lambda e: snap(e)),
     "font_size": ({}, dict(font_size=64), lambda e: snap(e)),
     "bold": ({}, dict(bold=False), lambda e: snap(e)),
-    "italic": ({}, dict(italic=True), lambda e: snap(e)),
     "color": ({}, dict(color="#ff0066"), lambda e: snap(e)),
     "outline": ({}, dict(outline=True), lambda e: snap(e)),
     "glow": ({"glow": True}, dict(glow=False), lambda e: snap(e)),
-    "glow_strength": ({"glow": True, "glow_strength": 1}, dict(glow=True, glow_strength=10), lambda e: snap(e)),
     "style": ({}, dict(style="neon-box"), lambda e: snap(e)),
     "bg_color": ({"style": "pill"}, dict(style="pill", bg_color="#3300ff"), lambda e: snap(e)),
-    "bg_opacity": ({"style": "pill", "bg_opacity": 1.0}, dict(style="pill", bg_opacity=0.1), lambda e: snap(e)),
-    "border_width": ({"style": "pill", "border_width": 1}, dict(style="pill", border_width=8), lambda e: snap(e)),
-    "radius": ({"style": "neon-box", "radius": 0}, dict(style="neon-box", radius=40), lambda e: snap(e)),
     "opacity": ({}, dict(opacity=0.3), lambda e: round(A(e).windowOpacity(), 2)),
     "scale": ({}, dict(scale=2.0), lambda e: snap(e)),
     "anchor": ({"anchor": "top-left"}, dict(anchor="bottom-right"), lambda e: (A(e).fx, A(e).fy)),
-    "x_pct": ({"anchor": "custom", "x_pct": 10}, dict(anchor="custom", x_pct=90), lambda e: A(e).fx),
-    "y_pct": ({"anchor": "custom", "y_pct": 10}, dict(anchor="custom", y_pct=90), lambda e: A(e).fy),
-    "offset_x": ({}, dict(offset_x=100), lambda e: A(e).fx),
-    "offset_y": ({}, dict(offset_y=100), lambda e: A(e).fy),
-    "animation": ({}, dict(animation="wave"), lambda e: snap(e)),
+    "animation": ({}, dict(animation="pulse"), lambda e: snap(e)),
     "anim_speed": ({"animation": "marquee-left", "anim_speed": 0.5}, dict(animation="marquee-left", anim_speed=4.0), lambda e: moved(e, 30)),
     "anim_range": ({"animation": "bounce", "anim_range": 5}, dict(animation="bounce", anim_range=300), lambda e: (A(e).width(), A(e).height())),
     "swing": ({}, dict(swing=True), lambda e: (A(e).width(), A(e).height())),
-    "swing_rope": ({"swing": True, "swing_rope": 60}, dict(swing=True, swing_rope=400), lambda e: A(e).height()),
-    "swing_amp": ({"swing": True, "swing_amp": 0.1}, dict(swing=True, swing_amp=1.1), lambda e: A(e).width()),
-    "swing_speed": ({"swing": True, "swing_speed": 0.3}, dict(swing=True, swing_speed=3.0), lambda e: snap(e, 1.0)),
-    "thread_color": ({"swing": True}, dict(swing=True, thread_color="#ff0000"), lambda e: snap(e)),
 }
-TEXT_CASES["x_pct"] = ({"anchor": "custom", "x_pct": 10}, dict(anchor="custom", x_pct=90), lambda e: A(e).fx)
-TEXT_CASES["y_pct"] = ({"anchor": "custom", "y_pct": 10}, dict(anchor="custom", y_pct=90), lambda e: A(e).fy)
 
 
 @pytest.mark.parametrize("key", sorted(TEXT_CASES))
@@ -117,13 +102,13 @@ def test_every_text_animation_runs_and_paints(anim):
                 seen.add(px(a))
         assert a.width() > 10 and a.height() > 10
         if anim != "none":
-            assert len(seen) > 1 or anim in ("marquee-left", "marquee-right", "rise", "fall", "walk", "fly"), (anim, swing)
+            assert len(seen) > 1 or anim in ("marquee-left", "marquee-right"), (anim, swing)
         e.clear()
 
 
 def test_motion_animations_move_and_stay_bounded():
     g = app.primaryScreen().geometry()
-    for anim, axis in (("marquee-left", 0), ("marquee-right", 0), ("rise", 1), ("fall", 1), ("walk", 0), ("fly", 0)):
+    for anim, axis in (("marquee-left", 0), ("marquee-right", 0)):
         e = txt_world(animation=anim, anim_speed=4.0)
         a = A(e); start = (a.fx, a.fy); xs, ys = [], []
         for _ in range(900):
@@ -143,7 +128,7 @@ def test_marquee_wraps_around():
 
 
 def test_swing_actually_swings():
-    e = txt_world(swing=True, swing_rope=150, swing_amp=0.8); a = A(e)
+    e = txt_world(swing=True); a = A(e)
     shots = set()
     for i in range(8):
         a.t = i * 0.6; shots.add(px(a))
@@ -334,11 +319,6 @@ def test_theme_change_does_not_rebuild_windows(dlg):
 
 
 def test_objects_tab_buttons(dlg):
-    for name, ids in PRESETS.items():
-        dlg.presetbox.setCurrentText(name); dlg.use_preset()
-        on = {p for p, d in dlg.cfg["pets"].items() if d["enabled"]}
-        assert on == set(ids) & set(dlg.items), name
-    dlg.surprise(); assert sum(d["enabled"] for d in dlg.cfg["pets"].values()) == 6
     dlg.catbox.setCurrentText("Flyers"); dlg.bulk(False); dlg.bulk(True)
     vis = {p for p, it in dlg.items.items() if not it.isHidden()}
     assert vis and all(dlg.items[p].checkState() == Qt.Checked for p in vis)
@@ -348,6 +328,18 @@ def test_objects_tab_buttons(dlg):
     assert set(shown) == {"lab_yellow", "lab_black", "lab_choc"}
     dlg.search.setText(""); dlg.bulk(False)
     assert not any(d["enabled"] for d in dlg.cfg["pets"].values())
+
+
+def test_speak_name_row_shown_for_normal_objects_hidden_for_sequence_tiles(dlg):
+    dlg._select(dlg.items["cat"])
+    assert not dlg.pet_widgets["speak_playing"].isHidden()
+    assert not dlg.pet_widgets["speak_interval"].isHidden()
+    assert dlg.seq_box.isHidden()
+
+    dlg._select(dlg.items["alphabet"])
+    assert dlg.pet_widgets["speak_playing"].isHidden()
+    assert dlg.pet_widgets["speak_interval"].isHidden()
+    assert not dlg.seq_box.isHidden()
 
 
 def test_reset_all_and_import_export(dlg, tmp_path, monkeypatch):

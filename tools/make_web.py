@@ -6,7 +6,7 @@ sys.path.insert(0, ROOT)
 from king_pets import about_info as AI, config as C
 OUT = ROOT
 os.makedirs(os.path.join(OUT, "img"), exist_ok=True)
-for f in ("gallery.png", "settings.png", "settings_white.png", "settings_text.png", "demo.gif"):
+for f in ("gallery.png", "settings.png", "settings_white.png", "demo.gif"):
     src = os.path.join(ROOT, "docs", f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(OUT, "img", f))
@@ -65,30 +65,29 @@ def page(title, desc, body, active):
 
 
 # ───────────────────────── index ─────────────────────────
-n_obj = 61
+n_obj = 200
 index_body = f"""
 <header class="hero"><div class="wrap">
 <span class="pill">Windows 10 / 11</span><span class="pill">Free &amp; open source</span><span class="pill">No ads &middot; no tracking</span>
 <h1>King Animated Desktop</h1>
-<p class="lead">Little animated friends and your own custom text, floating over every app on your screen: a web-swinging hero, a trotting Labrador,
-a neon badge, {n_obj} objects to mix and match &mdash; and your own text with any position, animation or swing.</p>
+<p class="lead">Little animated friends floating over every app on your screen: a web-swinging hero, a trotting Labrador,
+a neon badge, {n_obj} objects to mix and match &mdash; click any one to hear its name, or hit Shuffle for a random set.</p>
 <p><a class="btn" href="{RELEASES}">Download for Windows</a><a class="btn ghost" href="{AI.REPO_URL}">View source on GitHub</a></p>
 </div></header>
 <main class="wrap">
 <img class="shot" src="img/demo.gif" alt="Animated objects floating over the desktop" onerror="this.style.display='none'">
 <h2>What you get</h2>
 <div class="grid">
-<div class="card"><h3>{n_obj} animated objects</h3><p>Animals, birds, characters, flyers, floaters, fallers, sports balls and corner decor. Tick the ones you like or use a preset.</p></div>
-<div class="card"><h3>Custom text</h3><p>Write anything: pick a font, colour and box style, put it in any corner or exact spot, animate it (16 animations) or hang it from a thread and let it <b>swing</b>.</p></div>
+<div class="card"><h3>{n_obj} animated objects</h3><p>Animals, birds, characters, fruits &amp; vegetables, colors, car parts, bikes, human parts, flyers, floaters, fallers, sports balls and corner decor. Search or filter by category, or hit Shuffle.</p></div>
+<div class="card"><h3>Click to hear a name</h3><p>Turn on Sound and click any object on your desktop to hear its name spoken once &mdash; or hit <b>Shuffle</b> for 10 random objects at a time.</p></div>
 <div class="card"><h3>Over all your apps</h3><p>Click-through, always-on-top overlays that stay above your windows without stealing focus or blocking your mouse. Multi-monitor aware.</p></div>
-<div class="card"><h3>{len(C.SCHEMA)} global + per-object settings</h3><p>Size, speed, colours, hue, rainbow, swing physics, quiet hours, battery &amp; full-screen rules, autostart and more. Live preview.</p></div>
+<div class="card"><h3>{len(C.SCHEMA)} global + per-object settings</h3><p>Size, speed, colours, swing physics, full-screen auto-hide, autostart and more. Live preview, kept simple on purpose.</p></div>
 <div class="card"><h3>Pitch-black &amp; white themes</h3><p>A tidy settings window in pitch black (default), white or system theme, with your own accent colour.</p></div>
 <div class="card"><h3>Private by design</h3><p>No accounts, no telemetry, no network connections. Settings stay on your PC. <a href="privacy-policy.html">Read the privacy policy</a>.</p></div>
 </div>
 <h2>Screenshots</h2>
 <div class="grid"><img class="shot" src="img/gallery.png" alt="Gallery of all objects" onerror="this.style.display='none'">
 <img class="shot" src="img/settings.png" alt="Settings window, pitch-black theme" onerror="this.style.display='none'">
-<img class="shot" src="img/settings_text.png" alt="Custom text editor" onerror="this.style.display='none'">
 <img class="shot" src="img/settings_white.png" alt="Settings window, white theme" onerror="this.style.display='none'"></div>
 <h2>Install</h2>
 <ol><li>Download <code>KingAnimatedDesktop_Setup_{VER}.exe</code> from the <a href="{RELEASES}">Releases page</a>.</li>
@@ -101,7 +100,7 @@ Exclusive full-screen games (DirectX/Vulkan exclusive mode) cannot be drawn over
 <p><a class="btn" href="{AI.PAYPAL_URL}" rel="noopener">Donate with PayPal</a><a class="btn" href="{AI.RAZORPAY_URL}" rel="noopener">Donate with Razorpay (UPI / cards)</a></p>
 <p style="color:var(--muted);font-size:14px">Payments are handled by PayPal or Razorpay on their own sites. See the <a href="privacy-policy.html#donations">Privacy Policy</a> and <a href="terms-of-service.html#donations">Terms</a>.</p></div>
 <h2>Questions</h2>
-<h3>Does it slow my PC down?</h3><p>A handful of objects use very little CPU. You can lower the frame rate, cap the number of objects, hide on battery or hide during full-screen apps.</p>
+<h3>Does it slow my PC down?</h3><p>A handful of objects use very little CPU. You can lower the frame rate, cap the number of objects, or hide during full-screen apps.</p>
 <h3>How do I remove it?</h3><p>Windows Settings &rarr; Apps &rarr; King Animated Desktop &rarr; Uninstall. You will be asked whether to delete your settings too.</p>
 <h3>Can I add my own objects?</h3><p>Yes &mdash; it is open source. See <a href="{AI.REPO_URL}/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 <h3>Contact</h3><p><a href="mailto:{AI.EMAIL}">{AI.EMAIL}</a></p>
@@ -116,16 +115,15 @@ privacy_body = f"""<main class="wrap"><div class="hero"><h1>Privacy Policy</h1>
 <div class="note"><b>In short:</b> the app itself collects, sends, sells or shares <b>no personal data</b>. It has no accounts, analytics, telemetry, advertising or cookies and makes no internet connections. Everything stays on your computer. The only time any personal data reaches us is if <em>you choose</em> to donate or email us (sections 6 and 7).</div>
 {sec(1, "Who is responsible", f"<p>{AI.BRAND}, {AI.LOCATION} (the &ldquo;Publisher&rdquo;). Privacy contact: <a href=\"mailto:{AI.EMAIL}\">{AI.EMAIL}</a>. Because the program sends nothing to the Publisher, there is no processing of your data by the Publisher through the app; this policy is provided for transparency and for the optional contacts below.</p>")}
 {sec(2, "What the app stores on your computer (only on your device)", """<table><tr><th>Item</th><th>Where</th><th>Why</th></tr>
-<tr><td>Your settings: chosen objects, custom texts you write, colours, sizes, badge text</td><td><code>%APPDATA%\\KingAnimatedDesktop\\config.json</code></td><td>So your setup is remembered. Anything you type as text stays in this file only.</td></tr>
+<tr><td>Your settings: chosen objects, colours, sizes, badge text</td><td><code>%APPDATA%\\KingAnimatedDesktop\\config.json</code></td><td>So your setup is remembered. Anything you type as text stays in this file only.</td></tr>
 <tr><td>Start-up entry (only if &ldquo;Start with Windows&rdquo; is on)</td><td>Registry: <code>HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run</code></td><td>To start the program when you sign in.</td></tr>
 <tr><td>Lock file <code>kingdesktop.lock</code></td><td>Windows temp folder</td><td>Prevents two copies running at once.</td></tr>
 <tr><td>Settings files you export yourself</td><td>Where you save them</td><td>Backup / moving to another PC.</td></tr></table><p>None of this is transmitted anywhere.</p>""")}
 {sec(3, "What the app reads locally (never stored or sent)", """<ul><li>Size and window class of the foreground window &mdash; only to hide the objects during full-screen apps if you turn on that option.</li>
-<li>Power status (battery / mains) &mdash; only if you turn on &ldquo;Hide when running on battery&rdquo;.</li>
-<li>The system clock &mdash; only if you turn on quiet hours.</li><li>Your monitor layout &mdash; to place objects on screen.</li></ul>
+<li>Your monitor layout &mdash; to place objects on screen.</li></ul>
 <p>The program does not read your files, keystrokes, clipboard, other programs&rsquo; contents or screen contents. It draws small transparent windows above your screen, nothing more.</p>""")}
 {sec(4, "Legal basis, recipients and transfers", """<p>No personal data is processed through the app, so no consent is needed (Art. 6(1)(a)) and no cookies or similar technologies are used (ePrivacy Directive 2002/58/EC, Art. 5(3)). There are no recipients, processors or transfers outside the EU/EEA for the app itself. For the optional contacts below the legal bases are stated in each section.</p>""")}
-{sec(5, "Links that open your browser", f"""<p>The Info tab has buttons (website, source code, policies, donate, e-mail support). They only do something when you click them, and then your own browser or e-mail program opens the page. The app itself makes no connection. What those sites do with your visit is governed by their own policies: GitHub (code &amp; downloads), {AI.WEBSITE.replace("https://", "")}, PayPal, Razorpay.</p>
+{sec(5, "Links that open your browser", f"""<p>The About tab has buttons (website, source code, policies, donate, e-mail support). They only do something when you click them, and then your own browser or e-mail program opens the page. The app itself makes no connection. What those sites do with your visit is governed by their own policies: GitHub (code &amp; downloads), {AI.WEBSITE.replace("https://", "")}, PayPal, Razorpay.</p>
 <p>These policy pages are bundled with the installer and open offline from your PC.</p>""")}
 <h2 id="donations">6. Donations (optional)</h2>
 <p>Donating is entirely voluntary and unlocks nothing. Clicking a donate button opens a payment page run by <b>PayPal</b> (PayPal (Europe) S.&agrave; r.l. et Cie, S.C.A., Luxembourg, and PayPal Inc.) or <b>Razorpay</b> (Razorpay Software Private Limited, India). <b>We never see or store your card, bank or UPI details.</b></p>
@@ -155,7 +153,7 @@ terms_body = f"""<main class="wrap"><div class="hero"><h1>Terms of Use</h1>
 <p>THE SOFTWARE IS PROVIDED &ldquo;AS IS&rdquo;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></div>
 {sec(3, "Your statutory rights", "<p>Nothing in these terms excludes or limits any right or liability that cannot be excluded or limited by law &mdash; including mandatory consumer rights where you live (EU/EEA/UK), liability for intent or gross negligence, death or personal injury, or mandatory product-liability rules. Those rules take priority over the disclaimer above.</p>")}
 {sec(4, "What the program does on your PC", """<p>It copies files to the folder you choose (default <code>C:\\Program Files\\King Animated Desktop</code>); optionally creates a desktop shortcut and a start-up entry for your Windows account; and shows small always-on-top, click-through windows above your screen. It does not read or change your files, other programs or the contents of other windows. You can change or remove all of this in Settings or by uninstalling.</p>""")}
-{sec(5, "Using custom text", "<p>You are responsible for the text you display. The program only shows it on your own screen; it does not upload or publish it.</p>")}
+{sec(5, "Sound", "<p>If you turn on the Sound setting and click an object (with Click-through off), the program uses Windows&rsquo; own built-in text-to-speech to say that object&rsquo;s name out loud. Nothing is recorded or sent anywhere; it only uses whatever voice is already installed on your PC.</p>")}
 {sec(6, "Third-party components", f"<p>The program includes the Qt framework and PySide6 (GNU LGPL v3), the Python runtime (PSF License) and other components under their own licences. They are not covered by the MIT licence above. Full notices and licence texts are installed with the program (<code>THIRD_PARTY_NOTICES.txt</code>, <code>licenses</code> folder). As the LGPL allows, you may replace the Qt/PySide6 libraries with your own build &mdash; see the notice file.</p>")}
 <h2 id="donations">7. Donations</h2>
 <ul><li>Donations through the PayPal and Razorpay buttons are <b>voluntary gifts</b> to support development. They are not a purchase and do not buy goods, services, a licence, support or any feature &mdash; the software stays free for everyone.</li>
@@ -169,7 +167,7 @@ terms_body = f"""<main class="wrap"><div class="hero"><h1>Terms of Use</h1>
 {sec(12, "Changes and language", f"<p>We may update these terms for new versions; the date above shows the current text. The English text is authoritative.</p><p style=\"color:var(--muted)\"><i>Provided in good faith for an open-source hobby project; not legal advice.</i></p>")}</main>"""
 
 for name, title, desc, body in (
-    ("index.html", f"{NAME} - animated desktop companions for Windows", "Free, open-source animated objects and custom text that float over every app on your Windows desktop.", index_body),
+    ("index.html", f"{NAME} - animated desktop companions for Windows", "Free, open-source animated objects that float over every app on your Windows desktop.", index_body),
     ("privacy-policy.html", f"Privacy Policy - {NAME}", "How King Animated Desktop handles data: it collects none.", privacy_body),
     ("terms-of-service.html", f"Terms of Use - {NAME}", "Terms of use and MIT licence for King Animated Desktop.", terms_body)):
     with open(os.path.join(OUT, name), "w", encoding="utf-8", newline="\n") as f:

@@ -6,7 +6,19 @@ from typing import Callable, List, Optional
 
 # kinds: walk | hop | bounce | fly | float | fall | swing | idle
 CATEGORIES = ["Animals", "Birds & Sea", "Characters", "Swingers", "Flyers",
-              "Floaters", "Fallers", "Ballers", "Corner Decor", "Letters & Numbers"]
+              "Floaters", "Fallers", "Ballers", "Corner Decor",
+              "Fruits & Vegetables", "Colors", "Car Parts", "Bikes", "Human Parts",
+              "Letters & Numbers"]
+
+# The two "Letters & Numbers" gallery objects are single dynamic tiles (see
+# custom.make_sequence_tile) rather than one static object per character -
+# this is what the object's id maps to for the Play/Pause cycling in
+# actors.PetActor and the narration in sound.py. Order matters: index 0 is
+# shown before the first "Play" press and is what ui.preview_pixmap renders.
+SEQUENCES = {
+    "alphabet": list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    "numbers": list("0123456789"),
+}
 
 
 @dataclass
@@ -37,6 +49,30 @@ def eyes(x1, x2, y, r=4, pupil="#111111", white="#ffffff"):
     for x in (x1, x2):
         out += [("e", x, y, r, r, white), ("e", x + 1, y, r * 0.55, r * 0.55, pupil)]
     return out
+
+
+def paint_drop(color, hi="#ffffff"):
+    """A simple paint-drop icon - reused for every Colors entry."""
+    return [("p", [(50, 8), (76, 48), (74, 70), (56, 90), (44, 90), (26, 70), (24, 48)], color),
+            ("e", 38, 46, 8, 6, (hi, 0.45))]
+
+
+def bike(body, wheel="#222222", wheels=2, seat="#2a2a2a"):
+    """A simple 2-wheel (or 1/3-wheel) bike silhouette - reused for every Bikes entry.
+    Wheels spin continuously (not tied to walking speed, just a steady "anim: spin")."""
+    centers = {1: [(26, 74)], 3: [(22, 74), (50, 80), (78, 74)]}.get(wheels, [(22, 74), (78, 74)])
+    s = []
+    for wx, wy in centers:
+        s.append(("e", wx, wy, 16, 16, wheel))
+        s.append(("anim", "spin", (wx, wy), 0, 6, [
+            ("l", wx, wy, wx, wy - 13, "#cccccc", 1.6),
+            ("l", wx, wy, wx + 11, wy + 7, "#cccccc", 1.6),
+            ("l", wx, wy, wx - 11, wy + 7, "#cccccc", 1.6)]))
+        s.append(("e", wx, wy, 5, 5, "#999999"))
+    s += [("l", 22, 74, 46, 36, body, 5), ("l", 46, 36, 78, 74, body, 5), ("l", 46, 36, 50, 74, body, 5),
+          ("l", 46, 36, 40, 18, body, 4), ("l", 32, 16, 48, 16, body, 4),
+          ("r", 40, 70, 16, 6, seat, 3)]
+    return s
 
 
 # ───────────────────────── quadrupeds ─────────────────────────
@@ -139,6 +175,44 @@ add_quad("zebra", "Zebra", "#f5f5f5", "#ffffff", "round", "up", legc="#1a1a1a",
          front=[("l", 24, 48, 20, 80, "#1a1a1a", 3), ("l", 34, 46, 32, 82, "#1a1a1a", 3),
                 ("l", 46, 46, 46, 82, "#1a1a1a", 3), ("l", 58, 46, 60, 82, "#1a1a1a", 3),
                 ("l", 68, 50, 70, 78, "#1a1a1a", 3)])
+
+# more wild animals - same quad() template, just new colours/patterns/ears
+add_quad("elephant", "Elephant", "#9a9aa0", "#c8c8d0", "floppy", "short", legc="#7a7a82",
+         front=[("l", 94, 54, 98, 66, "#9a9aa0", 7), ("l", 98, 66, 94, 76, "#9a9aa0", 7)])
+add_quad("giraffe", "Giraffe", "#e8c468", "#f6e8c0", "round", "short", nose="#3a2a18", legc="#c8a048",
+         back=[("e", 40, 58, 8, 7, "#8a5a28"), ("e", 55, 65, 7, 6, "#8a5a28"), ("e", 30, 70, 6, 5, "#8a5a28")],
+         front=[("e", 70, 20, 3, 5, "#e8c468"), ("e", 84, 20, 3, 5, "#e8c468")])
+add_quad("rhino", "Rhino", "#8a8f8a", "#c8ccc8", "round", "short", legc="#6a706a",
+         front=[("p", [(94, 46), (102, 50), (94, 54)], "#d8d0c0")])
+add_quad("hippo", "Hippo", "#9a7a82", "#dcb8be", "round", "short", nose="#5a3a3e", legc="#7a5a62")
+add_quad("kangaroo", "Kangaroo", "#b5793a", "#f0d8b0", "point", "up", legc="#8a5a28")
+add_quad("cheetah", "Cheetah", "#e8c878", "#fff4d8", "round", "curl", legc="#c9a858",
+         back=[("e", 30, 50, 3.4, 3.4, "#2a2a2a"), ("e", 42, 56, 3.4, 3.4, "#2a2a2a"), ("e", 54, 48, 3.4, 3.4, "#2a2a2a")],
+         front=[("e", 62, 56, 3.4, 3.4, "#2a2a2a"), ("e", 70, 48, 3.4, 3.4, "#2a2a2a")])
+add_quad("jaguar", "Jaguar", "#d8a048", "#fff0d0", "round", "short", legc="#a8782c",
+         back=[("e", 30, 50, 5, 5, ("#000000", 0)), ("a", 30, 50, 4, 4, 0, 360, "#3a2a18", 1.6),
+               ("a", 44, 58, 4, 4, 0, 360, "#3a2a18", 1.6)],
+         front=[("a", 60, 50, 4, 4, 0, 360, "#3a2a18", 1.6)])
+add_quad("gorilla", "Gorilla", "#2e2e2e", "#4a4a4a", "round", "none", legc="#1a1a1a")
+add_quad("chimpanzee", "Chimpanzee", "#6a4a32", "#c9a878", "round", "none", legc="#4a3220")
+add_quad("moose", "Moose", "#5a4330", "#8a6a48", "round", "short", legc="#3a2a1a",
+         front=[("l", 70, 20, 60, 6, "#3a2a1a", 3), ("l", 84, 20, 94, 6, "#3a2a1a", 3),
+                ("l", 70, 16, 64, 10, "#3a2a1a", 2), ("l", 84, 16, 90, 10, "#3a2a1a", 2)])
+add_quad("bison", "Bison", "#5a3e28", "#8a6a48", "round", "short", legc="#3a2818",
+         front=[("l", 70, 30, 64, 20, "#2a1c10", 3), ("l", 82, 30, 88, 20, "#2a1c10", 3)])
+add_quad("camel", "Camel", "#d8b878", "#f0e0c0", "round", "short", legc="#b89858",
+         front=[("e", 58, 46, 12, 14, "#d8b878")])
+add_quad("polar_bear", "Polar Bear", "#f4f4f4", "#ffffff", "round", "short", nose="#1a1a1a", legc="#d8d8d8")
+add_quad("meerkat", "Meerkat", "#c8a868", "#f0e0c0", "round", "up", nose="#3a2a18", legc="#9a7a48")
+add_quad("wild_boar", "Wild Boar", "#4a3a2a", "#6a5a48", "point", "short", legc="#2a1e14",
+         front=[("p", [(88, 56), (96, 54), (90, 60)], "#f4f0e0"), ("p", [(88, 58), (94, 62), (88, 64)], "#f4f0e0")])
+add_quad("antelope", "Antelope", "#c89a5c", "#f0e0c0", "round", "short", legc="#9a7238",
+         front=[("l", 70, 20, 66, 2, "#3a2a18", 2), ("l", 82, 20, 86, 2, "#3a2a18", 2)])
+add_quad("wombat", "Wombat", "#8a6a48", "#c9a878", "round", "short", legc="#5a4530")
+add_quad("armadillo", "Armadillo", "#a89880", "#d8c8ac", "round", "short", legc="#7a6a52",
+         front=[("l", 35, 50, 35, 78, "#7a6a52", 2), ("l", 45, 48, 45, 80, "#7a6a52", 2), ("l", 55, 48, 55, 80, "#7a6a52", 2)])
+add_quad("sloth", "Sloth", "#9a9080", "#c8c0a8", "round", "none", legc="#6a6050")
+add_quad("orangutan", "Orangutan", "#b5541c", "#e89a52", "round", "none", legc="#8a3a14")
 
 
 # ───────────────────────── birds & sea ─────────────────────────
@@ -391,30 +465,246 @@ reg("campfire", "Campfire", "idle", "Corner Decor", [
     ("anim", "pulse", (50, 80), 0.16, 12, [("p", [(50, 34), (64, 62), (60, 80), (40, 80), (36, 62)], "#ffc21c")]),
     ("anim", "pulse", (50, 80), 0.2, 15, [("p", [(50, 54), (58, 72), (56, 80), (44, 80), (42, 72)], "#fff2a0")])])
 
+# ───────────────────────── fruits & vegetables (fall) ─────────────────────────
+reg("apple", "Apple", "fall", "Fruits & Vegetables", [
+    ("e", 50, 58, 30, 28, "#e8402a"), ("l", 50, 30, 54, 14, "#5a3a1a", 3),
+    ("p", [(54, 18), (68, 14), (58, 26)], "#3aa84a"),
+    ("e", 38, 46, 8, 6, ("#ffffff", 0.4))])
+reg("banana", "Banana", "fall", "Fruits & Vegetables", [
+    ("p", [(30, 20), (70, 14), (82, 40), (70, 70), (40, 86), (26, 70), (36, 50)], "#ffd23c"),
+    ("l", 32, 22, 26, 70, "#c9a21c", 2)])
+reg("orange_fruit", "Orange", "fall", "Fruits & Vegetables", [
+    ("e", 50, 54, 30, 28, "#ff8a1c"),
+    ("p", [(50, 24), (60, 16), (54, 30)], "#3aa84a"),
+    ("e", 40, 44, 7, 5, ("#ffffff", 0.35))])
+reg("grapes", "Grapes", "fall", "Fruits & Vegetables", [
+    ("e", 40, 36, 10, 10, "#7a3ac8"), ("e", 58, 36, 10, 10, "#7a3ac8"),
+    ("e", 32, 52, 10, 10, "#8a4ad8"), ("e", 50, 52, 10, 10, "#8a4ad8"), ("e", 68, 52, 10, 10, "#8a4ad8"),
+    ("e", 40, 68, 10, 10, "#7a3ac8"), ("e", 58, 68, 10, 10, "#7a3ac8"),
+    ("p", [(50, 20), (56, 30), (44, 30)], "#3aa84a")])
+reg("strawberry", "Strawberry", "fall", "Fruits & Vegetables", [
+    ("p", [(50, 24), (76, 46), (66, 84), (34, 84), (24, 46)], "#ff3a4a"),
+    ("p", [(50, 14), (60, 24), (50, 24), (40, 24)], "#3aa84a"),
+    *[("e", 36 + i * 8, 44 + (i % 2) * 14, 2.2, 2.2, "#ffe14a") for i in range(5)]])
+reg("watermelon_slice", "Watermelon Slice", "fall", "Fruits & Vegetables", [
+    ("p", [(50, 20), (86, 70), (76, 82), (24, 82), (14, 70)], "#2a9a3a"),
+    ("p", [(50, 28), (80, 70), (72, 78), (28, 78), (20, 70)], "#ff4a5a"),
+    *[("e", 36 + i * 10, 58, 2.6, 2.6, "#2a2a2a") for i in range(3)]])
+reg("pineapple", "Pineapple", "fall", "Fruits & Vegetables", [
+    ("e", 50, 62, 26, 32, "#f0b840"),
+    *[("l", 30 + i * 10, 38, 30 + i * 10, 92, "#c9941c", 1.4) for i in range(5)],
+    ("p", [(50, 30), (40, 8), (50, 20), (60, 4), (62, 22), (72, 10), (58, 30)], "#3aa84a")])
+reg("carrot", "Carrot", "fall", "Fruits & Vegetables", [
+    ("p", [(50, 20), (66, 84), (34, 84)], "#ff8a1c"),
+    ("p", [(50, 20), (40, 4), (50, 14)], "#3aa84a"), ("p", [(50, 20), (60, 2), (54, 16)], "#3aa84a")])
+reg("broccoli", "Broccoli", "fall", "Fruits & Vegetables", [
+    ("r", 44, 62, 12, 30, "#dcd0a8", 4),
+    ("e", 36, 42, 18, 18, "#2a7a34"), ("e", 54, 36, 20, 20, "#2f8a3a"), ("e", 68, 46, 16, 16, "#2a7a34"),
+    ("e", 48, 56, 18, 16, "#2f8a3a")])
+reg("tomato", "Tomato", "fall", "Fruits & Vegetables", [
+    ("e", 50, 58, 30, 28, "#ff3a3a"),
+    ("p", [(50, 26), (58, 34), (50, 32), (42, 34)], "#3aa84a"),
+    ("e", 38, 46, 7, 5, ("#ffffff", 0.35))])
+reg("corn", "Corn", "fall", "Fruits & Vegetables", [
+    ("e", 50, 56, 18, 36, "#ffd23c"),
+    *[("e", 50 + (6 if i % 2 else -6), 28 + i * 9, 4, 4, "#f2c92a") for i in range(8)],
+    ("p", [(50, 20), (34, 4), (50, 10), (66, 4)], "#3aa84a")])
+reg("eggplant", "Eggplant", "fall", "Fruits & Vegetables", [
+    ("e", 50, 62, 22, 32, "#5a2a7a"),
+    ("p", [(50, 24), (40, 10), (50, 18), (60, 10)], "#3aa84a"),
+    ("e", 40, 46, 6, 5, ("#ffffff", 0.3))])
+reg("pepper_veg", "Bell Pepper", "fall", "Fruits & Vegetables", [
+    ("p", [(34, 36), (66, 36), (76, 70), (58, 90), (42, 90), (24, 70)], "#ff5a1c"),
+    ("l", 50, 36, 50, 18, "#3aa84a", 4), ("p", [(50, 20), (38, 10), (50, 16), (62, 10)], "#3aa84a")])
+reg("mushroom", "Mushroom", "fall", "Fruits & Vegetables", [
+    ("e", 50, 42, 34, 24, "#d8483a"),
+    *[("e", 36 + i * 14, 34, 3.2, 2.6, "#f4ead8") for i in range(3)],
+    ("r", 42, 50, 16, 34, "#f4ead8", 5)])
+reg("onion", "Onion", "fall", "Fruits & Vegetables", [
+    ("e", 50, 60, 28, 26, "#c87ad0"),
+    ("a", 50, 60, 20, 18, 0, 360, "#9a4ab0", 1.4),
+    ("l", 50, 34, 50, 16, "#c9a84a", 2)])
+reg("pear", "Pear", "fall", "Fruits & Vegetables", [
+    ("e", 50, 68, 22, 22, "#b8d048"), ("e", 48, 40, 15, 16, "#b8d048"),
+    ("l", 48, 24, 52, 10, "#6a4a1a", 2),
+    ("e", 40, 56, 6, 5, ("#ffffff", 0.3))])
+reg("cherry", "Cherry", "fall", "Fruits & Vegetables", [
+    ("l", 44, 30, 56, 10, "#3aa84a", 2), ("l", 56, 30, 56, 10, "#3aa84a", 2),
+    ("e", 38, 60, 16, 16, "#d8202a"), ("e", 62, 64, 16, 16, "#d8202a"),
+    ("e", 34, 54, 4, 3, ("#ffffff", 0.4)), ("e", 58, 58, 4, 3, ("#ffffff", 0.4))])
+reg("lemon", "Lemon", "fall", "Fruits & Vegetables", [
+    ("e", 50, 54, 30, 24, "#ffe14a"),
+    ("p", [(18, 54), (10, 50), (10, 58)], "#ffe14a"), ("p", [(82, 54), (90, 50), (90, 58)], "#ffe14a"),
+    ("e", 40, 44, 7, 5, ("#ffffff", 0.35))])
+reg("avocado", "Avocado", "fall", "Fruits & Vegetables", [
+    ("e", 50, 60, 24, 30, "#4a7a2a"), ("e", 50, 62, 16, 20, "#dcd49a"), ("e", 50, 62, 8, 10, "#6a4a2a")])
+reg("potato", "Potato", "fall", "Fruits & Vegetables", [
+    ("e", 50, 56, 30, 22, "#b5884a"),
+    ("e", 36, 50, 2.6, 2.6, "#8a6230"), ("e", 60, 60, 2.6, 2.6, "#8a6230"), ("e", 48, 44, 2.2, 2.2, "#8a6230")])
 
-# ───────────────────────── letters & numbers ─────────────────────────
-# One gallery object per character (36: A-Z, 0-9), each a colourful rounded
-# tile with the character in bold - a separate selectable entry, not one
-# "pick a letter" object, so each can be placed/enabled independently like
-# any animal. They bounce along the ground like the Ballers, which is why
-# their kind is "bounce" rather than "walk" (no legs to animate).
-# no_flip=True: paint_sprite() mirrors every walking/bouncing object
-# horizontally whenever it's facing left (so a 4-legged animal visibly turns
-# around) - for a letter that just makes the glyph unreadable backwards
-# half the time, which is exactly what it looked like ("face the other
-# way" stuck on). A tile has no meaningful "facing" at all, so it's exempt.
-_TILE_PALETTE = ["#e74c3c", "#e67e22", "#f1c40f", "#27ae60", "#16a085", "#2980b9",
-                 "#8e44ad", "#e84393", "#2c3e50", "#d35400", "#1abc9c", "#6c5ce7"]
+# ───────────────────────── colors (float) ─────────────────────────
+for _cid, _cname, _col in (
+    ("color_red", "Red", "#e8402a"), ("color_orange", "Orange", "#ff8a1c"),
+    ("color_yellow", "Yellow", "#ffe14a"), ("color_green", "Green", "#3aa84a"),
+    ("color_blue", "Blue", "#2a6ad8"), ("color_purple", "Purple", "#7a3ac8"),
+    ("color_pink", "Pink", "#ff7ac8"), ("color_cyan", "Cyan", "#2ad0e8"),
+    ("color_brown", "Brown", "#8a5a34"), ("color_black", "Black", "#222222"),
+    ("color_white", "White", "#f4f4f4"), ("color_gray", "Gray", "#9a9aa0"),
+    ("color_teal", "Teal", "#1a8a7a"), ("color_magenta", "Magenta", "#d82ad0"),
+    ("color_gold", "Gold", "#d8a820"), ("color_silver", "Silver", "#c0c4cc"),
+    ("color_lime", "Lime", "#9ad820"), ("color_navy", "Navy", "#1a2a6a"),
+    ("color_maroon", "Maroon", "#6a1a2a"), ("color_turquoise", "Turquoise", "#2ad0b0"),
+):
+    reg(_cid, _cname, "float", "Colors", paint_drop(_col))
+
+# ───────────────────────── car parts (float) ─────────────────────────
+reg("car_tire", "Car Tire", "float", "Car Parts", [
+    ("e", 50, 50, 32, 32, "#222222"), ("e", 50, 50, 22, 22, "#3a3a3a"),
+    ("anim", "spin", (50, 50), 0, 2, [("e", 50 + d, 50, 3, 3, "#cccccc") for d in (-14, 14)]),
+    ("e", 50, 50, 9, 9, "#cccccc")])
+reg("car_steering_wheel", "Steering Wheel", "float", "Car Parts", [
+    ("e", 50, 50, 32, 32, "#222222"),
+    ("l", 50, 28, 50, 50, "#333333", 6), ("l", 28, 62, 50, 50, "#333333", 6), ("l", 72, 62, 50, 50, "#333333", 6),
+    ("e", 50, 50, 10, 10, "#555555")])
+reg("car_engine", "Car Engine", "float", "Car Parts", [
+    ("r", 24, 40, 52, 40, "#6a6e76", 6),
+    *[("r", 30 + i * 14, 22, 8, 20, "#8a8e96", 2) for i in range(4)],
+    ("r", 24, 70, 52, 10, "#4a4e56", 3)])
+reg("car_headlight", "Headlight", "float", "Car Parts", [
+    ("e", 50, 50, 30, 30, "#e8ecf4"), ("e", 50, 50, 20, 20, ("#fff6c8", 0.9)),
+    ("anim", "pulse", (50, 50), 0.08, 2, [("e", 50, 50, 10, 10, "#ffffff")])])
+reg("car_exhaust", "Exhaust Pipe", "float", "Car Parts", [
+    ("r", 20, 44, 50, 16, "#888c94", 8), ("e", 70, 52, 12, 10, "#3a3a3a"), ("e", 70, 52, 7, 6, "#111111"),
+    ("anim", "pulse", (84, 36), 0.5, 2, [("e", 84, 36, 7, 7, ("#cccccc", 0.5))])])
+reg("car_battery", "Car Battery", "float", "Car Parts", [
+    ("r", 24, 32, 52, 48, "#2a2a2a", 4),
+    ("r", 36, 22, 10, 12, "#555555", 2), ("r", 54, 22, 10, 12, "#555555", 2),
+    ("t", 50, 60, "+", "#ff4a4a", 20)])
+reg("car_key", "Car Key", "float", "Car Parts", [
+    ("e", 30, 50, 16, 16, "#c8c8c8"), ("r", 42, 46, 44, 8, "#c8c8c8", 2),
+    ("l", 70, 54, 70, 62, "#c8c8c8", 4), ("l", 80, 54, 80, 62, "#c8c8c8", 4)])
+reg("car_seat", "Car Seat", "float", "Car Parts", [
+    ("r", 28, 20, 44, 40, "#4a3a2a", 8), ("r", 24, 58, 52, 28, "#4a3a2a", 8),
+    ("r", 34, 28, 32, 24, "#6a5a48", 4)])
+reg("car_mirror", "Side Mirror", "float", "Car Parts", [
+    ("r", 30, 36, 44, 28, "#2a2a2a", 8), ("r", 36, 40, 32, 18, "#bfe8ff", 3),
+    ("p", [(30, 64), (16, 78), (30, 70)], "#2a2a2a")])
+reg("car_bumper", "Car Bumper", "float", "Car Parts", [
+    ("r", 10, 44, 80, 20, "#888c94", 10),
+    ("e", 26, 54, 7, 7, "#2a2a2a"), ("e", 74, 54, 7, 7, "#2a2a2a")])
+reg("car_spark_plug", "Spark Plug", "float", "Car Parts", [
+    ("r", 42, 14, 16, 30, "#d8c020", 3), ("r", 40, 42, 20, 24, "#f4f4f4", 2),
+    ("l", 50, 66, 50, 86, "#888888", 3), ("l", 42, 86, 58, 86, "#888888", 2)])
+reg("car_wiper", "Wiper Blade", "float", "Car Parts", [
+    ("anim", "rot", (50, 86), 30, 2, [("l", 50, 86, 50, 20, "#2a2a2a", 4), ("l", 50, 20, 70, 20, "#2a2a2a", 3)])])
+reg("car_license_plate", "License Plate", "float", "Car Parts", [
+    ("r", 16, 36, 68, 28, "#f4f4f4", 3), ("t", 50, 50, "KING", "#1a3a8a", 18)])
+reg("car_fuel_pump", "Fuel Pump", "float", "Car Parts", [
+    ("r", 36, 20, 28, 60, "#e8402a", 6), ("r", 42, 28, 16, 20, "#f4f4f4", 2),
+    ("l", 64, 50, 80, 36, "#2a2a2a", 3), ("e", 80, 32, 5, 5, "#2a2a2a")])
+reg("car_brake_disc", "Brake Disc", "float", "Car Parts", [
+    ("e", 50, 50, 30, 30, "#b0b4ba"),
+    ("anim", "spin", (50, 50), 0, 1.6,
+     [("l", 50 + 24 * math.cos(a), 50 + 24 * math.sin(a), 50 + 28 * math.cos(a), 50 + 28 * math.sin(a), "#6a6e76", 2)
+      for a in [i * 3.14159 / 4 for i in range(8)]]),
+    ("e", 50, 50, 8, 8, "#2a2a2a")])
+reg("car_gear_shift", "Gear Shift", "float", "Car Parts", [
+    ("r", 30, 60, 40, 16, "#2a2a2a", 4), ("l", 50, 60, 50, 24, "#888888", 5), ("e", 50, 18, 10, 10, "#1a1a1a"),
+    ("t", 50, 22, "D", "#ffffff", 12)])
+reg("car_horn", "Car Horn", "float", "Car Parts", [
+    ("e", 36, 50, 18, 18, "#d8a020"), ("p", [(50, 36), (86, 20), (86, 80), (50, 64)], "#d8a020")])
+reg("car_antenna", "Antenna", "float", "Car Parts", [
+    ("l", 50, 90, 50, 14, "#2a2a2a", 3), ("e", 50, 12, 4, 4, "#2a2a2a"),
+    ("r", 36, 86, 28, 10, "#4a4a4a", 2)])
+reg("car_jack", "Car Jack", "float", "Car Parts", [
+    ("l", 20, 80, 50, 30, "#888c94", 5), ("l", 80, 80, 50, 30, "#888c94", 5),
+    ("r", 10, 78, 80, 10, "#4a4a4a", 3), ("r", 42, 24, 16, 10, "#d8a020", 2)])
+reg("car_oil_can", "Oil Can", "float", "Car Parts", [
+    ("r", 30, 30, 40, 56, "#1a1a1a", 4), ("r", 34, 36, 32, 16, "#e8c020", 2),
+    ("p", [(60, 30), (76, 14), (80, 22), (66, 36)], "#1a1a1a")])
+
+# ───────────────────────── bikes (walk, wheels always spinning) ─────────────────────────
+for _bid, _bname, _body, _extra in (
+    ("road_bike", "Road Bike", "#d8402a", {}), ("mountain_bike", "Mountain Bike", "#2a7a3a", {}),
+    ("bmx_bike", "BMX Bike", "#2a6ad8", {}), ("cruiser_bike", "Cruiser Bike", "#d8a020", {}),
+    ("electric_bike", "Electric Bike", "#1a8a7a", {}), ("motorbike", "Motorbike", "#2a2a2a", {}),
+    ("scooter", "Scooter", "#e8702a", {}), ("moped", "Moped", "#7a3ac8", {}),
+    ("dirt_bike", "Dirt Bike", "#d82a2a", {}), ("chopper", "Chopper", "#4a4a52", {}),
+    ("tandem_bike", "Tandem Bike", "#2a9ad8", {}), ("kids_bike", "Kids Bike", "#ff7ac8", {}),
+    ("folding_bike", "Folding Bike", "#5a5a5a", {}), ("cargo_bike", "Cargo Bike", "#8a5a2a", {}),
+    ("unicycle", "Unicycle", "#d82a6a", {"wheels": 1}), ("tricycle", "Tricycle", "#2ad0a0", {"wheels": 3}),
+    ("racing_bike", "Racing Bike", "#ffd23c", {}), ("vintage_bike", "Vintage Bike", "#8a6a48", {}),
+    ("sports_bike", "Sports Bike", "#1a2a6a", {}), ("delivery_bike", "Delivery Bike", "#2a7a2a", {}),
+):
+    reg(_bid, _bname, "walk", "Bikes", bike(_body, **_extra))
+
+# ───────────────────────── human parts (float) ─────────────────────────
+reg("part_eye", "Eye", "float", "Human Parts", [
+    ("p", [(10, 50), (50, 20), (90, 50), (50, 80)], "#f4f4f4"),
+    ("e", 50, 50, 18, 18, "#4a9ae8"), ("e", 50, 50, 8, 8, "#111111"), ("e", 46, 46, 3, 3, "#ffffff")])
+reg("part_ear", "Ear", "float", "Human Parts", [
+    ("p", [(40, 10), (78, 24), (82, 60), (58, 92), (36, 84), (46, 60), (30, 44)], "#f0c8a8"),
+    ("a", 54, 48, 14, 20, 60, 220, "#c88a60", 2)])
+reg("part_hand", "Hand", "float", "Human Parts", [
+    ("r", 36, 46, 28, 40, "#f0c8a8", 10),
+    *[("r", 30 + i * 11, 14, 9, 36, "#f0c8a8", 5) for i in range(4)],
+    ("r", 16, 54, 16, 24, "#f0c8a8", 6)])
+reg("part_foot", "Foot", "float", "Human Parts", [
+    ("p", [(20, 70), (26, 30), (46, 18), (54, 26), (50, 50), (88, 60), (90, 78), (20, 86)], "#f0c8a8"),
+    *[("e", 32 + i * 8, 22, 4, 5, "#f0c8a8") for i in range(5)]])
+reg("part_brain", "Brain", "float", "Human Parts", [
+    ("e", 50, 50, 34, 28, "#f0a8b8"),
+    *[("a", 30 + i * 10, 38 + (i % 2) * 16, 10, 10, 0, 300, "#c86a80", 2) for i in range(6)],
+    ("l", 50, 24, 50, 76, "#c86a80", 2)])
+reg("part_tooth", "Tooth", "float", "Human Parts", [
+    ("p", [(34, 20), (66, 20), (74, 50), (62, 86), (54, 56), (46, 56), (38, 86), (26, 50)], "#ffffff"),
+    ("e", 40, 30, 7, 5, ("#e8eef8", 0.6))])
+reg("part_lips", "Lips", "float", "Human Parts", [
+    ("a", 50, 44, 34, 16, 0, 180, "#d8486a", 10), ("a", 50, 60, 34, 18, 180, 180, "#c8304a", 10),
+    ("l", 20, 50, 80, 50, "#8a1a30", 2)])
+reg("part_nose", "Nose", "float", "Human Parts", [
+    ("p", [(42, 10), (58, 10), (70, 64), (50, 80), (30, 64)], "#f0c8a8"),
+    ("e", 40, 68, 6, 8, "#d8a888"), ("e", 60, 68, 6, 8, "#d8a888")])
+reg("part_heart", "Heart (organ)", "float", "Human Parts", [
+    ("e", 36, 44, 20, 22, "#d8303a"), ("e", 62, 38, 18, 20, "#d8303a"), ("e", 50, 60, 24, 24, "#c8202a"),
+    ("l", 44, 20, 40, 8, "#8a1a20", 4), ("l", 60, 22, 66, 8, "#8a1a20", 4)])
+reg("part_lung", "Lung", "float", "Human Parts", [
+    ("e", 38, 54, 22, 32, "#f0a8b0"), ("e", 66, 50, 18, 28, "#f0a8b0"), ("l", 50, 20, 50, 40, "#c8c8c8", 3)])
+reg("part_bone", "Bone", "float", "Human Parts", [
+    ("l", 26, 26, 74, 74, "#f4f0e4", 12),
+    ("e", 20, 20, 10, 10, "#f4f0e4"), ("e", 32, 20, 10, 10, "#f4f0e4"),
+    ("e", 80, 80, 10, 10, "#f4f0e4"), ("e", 68, 80, 10, 10, "#f4f0e4")])
+reg("part_muscle", "Muscle", "float", "Human Parts", [
+    ("r", 40, 50, 20, 40, "#f0c8a8", 8), ("e", 50, 42, 26, 24, "#e8a888"),
+    ("a", 38, 36, 16, 16, 200, 160, "#c88a60", 2)])
+reg("part_skull", "Skull", "float", "Human Parts", [
+    ("e", 50, 42, 30, 28, "#f4f4f0"), ("r", 38, 60, 24, 20, "#f4f4f0", 4),
+    ("e", 40, 42, 8, 10, "#222222"), ("e", 60, 42, 8, 10, "#222222"),
+    ("p", [(50, 50), (46, 62), (54, 62)], "#222222"),
+    *[("l", 42 + i * 6, 76, 42 + i * 6, 84, "#f4f4f0", 3) for i in range(3)]])
+reg("part_footprint", "Footprint", "float", "Human Parts", [
+    ("e", 50, 60, 22, 30, "#8a5a34"),
+    *[("e", 30 + i * 10, 26, 6, 8, "#8a5a34") for i in range(5)]])
+reg("part_fingerprint", "Fingerprint", "float", "Human Parts", [
+    *[("a", 50, 54, 10 + i * 7, 12 + i * 8, 20, 320, "#2a6ad8", 2.4) for i in range(5)]])
+reg("part_tongue", "Tongue", "float", "Human Parts", [
+    ("p", [(34, 20), (66, 20), (70, 60), (50, 88), (30, 60)], "#e8607a"),
+    ("l", 50, 24, 50, 70, "#c8405a", 2)])
+reg("part_fist", "Fist", "float", "Human Parts", [
+    ("r", 28, 36, 44, 40, "#f0c8a8", 14),
+    *[("l", 34 + i * 11, 36, 34 + i * 11, 20, "#f0c8a8", 8) for i in range(4)],
+    ("r", 20, 50, 14, 22, "#f0c8a8", 6)])
+reg("part_handshake", "Handshake", "float", "Human Parts", [
+    ("r", 10, 46, 44, 18, "#f0c8a8", 8), ("r", 46, 46, 44, 18, "#e0b088", 8),
+    *[("r", 26 + i * 8, 38, 7, 14, "#f0c8a8", 3) for i in range(3)],
+    *[("r", 58 + i * 8, 38, 7, 14, "#e0b088", 3) for i in range(3)]])
+reg("part_biceps", "Flexed Bicep", "float", "Human Parts", [
+    ("p", [(20, 70), (26, 40), (46, 20), (70, 24), (78, 44), (60, 46), (54, 70)], "#f0c8a8"),
+    ("e", 50, 38, 20, 16, "#e8a888")])
+reg("part_spine", "Spine", "float", "Human Parts", [
+    *[("e", 50, 14 + i * 8, 10, 6, "#f4f0e4") for i in range(10)],
+    ("l", 50, 10, 50, 86, "#d8d0c0", 2)])
 
 
-def _add_tile(id, name, ch, color):
-    reg(id, name, "bounce", "Letters & Numbers", [
-        ("r", 12, 12, 76, 76, color, 18),
-        ("r", 12, 12, 76, 76, ("#ffffff", 0.18), 18),
-        ("t", 50, 54, ch, "#ffffff", 50)], no_flip=True)
-
-
-for _i, _ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
-    _add_tile(f"letter_{_ch.lower()}", f"Letter {_ch}", _ch, _TILE_PALETTE[_i % len(_TILE_PALETTE)])
-for _i, _ch in enumerate("0123456789"):
-    _add_tile(f"number_{_ch}", f"Number {_ch}", _ch, _TILE_PALETTE[(_i + 3) % len(_TILE_PALETTE)])
+# Letters & Numbers: see custom.py for the "alphabet"/"numbers" sequence-tile
+# objects themselves (they need a dynamic painter, not a fixed shape list).

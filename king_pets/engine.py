@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from . import config as C
 from . import platform_utils as PU
 from .sprites import REGISTRY
-from .actors import PetActor, BadgeActor, TextActor
+from .actors import PetActor, BadgeActor
 from . import custom  # noqa: F401  (registers hand-coded characters)
 
 # How many slow_tick()s (1s each) between self-heal re-shows of the tray
@@ -28,7 +28,7 @@ def tray_icon():
 class Engine:
     def __init__(self, app, cfg):
         self.app, self.cfg = app, cfg
-        self.actors, self.badges, self.texts = [], [], []
+        self.actors, self.badges = [], []
         self.paused = False
         self.hidden_reason = None
         self.timer = QTimer()
@@ -36,7 +36,6 @@ class Engine:
         self.clock = QElapsedTimer()
         self.slow = QTimer(); self.slow.timeout.connect(self.slow_tick); self.slow.start(1000)
         self._since_top = 0
-        self.rainbow = 0.0
         self.settings_dialog = None
         self.tray = None
         self._since_tray_refresh = 0
@@ -53,19 +52,10 @@ class Engine:
         i = int(m) - 1
         return [scr[i]] if 0 <= i < len(scr) else [self.app.primaryScreen()]
 
-    def pick_screen(self, m):
-        """'primary' or a 1-based monitor number; falls back to the primary screen if that monitor is not connected."""
-        scr = self.app.screens()
-        try:
-            i = int(m) - 1
-        except (TypeError, ValueError):
-            return self.app.primaryScreen()
-        return scr[i] if 0 <= i < len(scr) else self.app.primaryScreen()
-
     def clear(self):
-        for w in self.actors + self.badges + self.texts:
+        for w in self.actors + self.badges:
             w.hide(); w.close(); w.deleteLater()
-        self.actors, self.badges, self.texts = [], [], []
+        self.actors, self.badges = [], []
 
     def rebuild(self, cfg=None):
         if cfg is not None:
@@ -82,10 +72,6 @@ class Engine:
             self.actors.append(PetActor(REGISTRY[pid], c, scrs[i % len(scrs)], index=i))
         if c["badge_enabled"]:
             self.badges.append(BadgeActor(c, scrs[0]))
-        allscr = self.app.screens()
-        for i, tc in enumerate(c.get("texts", [])):
-            if tc.get("enabled"):
-                self.texts.append(TextActor(tc, c, self.pick_screen(tc["monitor"]), i))
         for w in self.all_windows():
             w.show()
         if c["always_on_top"]:
@@ -99,19 +85,14 @@ class Engine:
         dt = min(self.clock.restart() / 1000.0, 0.1)
         if self.paused or self.hidden_reason:
             return
-        c = self.cfg
-        self.rainbow = (self.rainbow + dt * c["rainbow_speed"] * 360) % 360 if c["rainbow"] else 0.0
         for a in self.actors:
-            a.hue_extra = self.rainbow
             a.step(dt)
             a.update()
         for b in self.badges:
             b.step(dt); b.update()
-        for tx in self.texts:
-            tx.step(dt); tx.update()
 
     def all_windows(self):
-        return self.actors + self.badges + getattr(self, "texts", [])
+        return self.actors + self.badges
 
     def slow_tick(self):
         self.check_visibility()
@@ -162,11 +143,7 @@ class Engine:
     def check_visibility(self):
         c = self.cfg
         reason = None
-        if PU.in_quiet_hours(c["quiet_start"], c["quiet_end"]) and c["quiet_hours"]:
-            reason = "quiet"
-        elif c["pause_on_battery"] and PU.on_battery():
-            reason = "battery"
-        elif c["pause_fullscreen"] and any(PU.fullscreen_app_active(s.geometry()) for s in self.screens()):
+        if c["pause_fullscreen"] and any(PU.fullscreen_app_active(s.geometry()) for s in self.screens()):
             reason = "fullscreen"
         if reason != self.hidden_reason:
             self.hidden_reason = reason

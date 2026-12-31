@@ -1,5 +1,5 @@
 """Windows-only helpers (autostart, full-screen / battery detection). Safe no-ops elsewhere."""
-import sys, os, datetime
+import sys, os
 
 IS_WIN = sys.platform.startswith("win")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -69,38 +69,6 @@ def fullscreen_app_active(screen_geo):
                 r.right >= screen_geo.right() + 1 and r.bottom >= screen_geo.bottom() + 1)
     except Exception:
         return False
-
-
-def on_battery():
-    if not IS_WIN:
-        return False
-    try:
-        import ctypes
-
-        class PS(ctypes.Structure):
-            _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
-                        ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
-                        ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
-        s = PS()
-        ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s))
-        return s.ACLineStatus == 0
-    except Exception:
-        return False
-
-
-def in_quiet_hours(start, end, now=None):
-    def parse(s):
-        h, m = str(s).split(":")
-        return int(h) * 60 + int(m)
-    try:
-        a, b = parse(start), parse(end)
-    except Exception:
-        return False
-    now = now or datetime.datetime.now()
-    n = now.hour * 60 + now.minute
-    if a == b:
-        return False
-    return (a <= n < b) if a < b else (n >= a or n < b)
 
 
 # Win32 constants

@@ -2,11 +2,13 @@
 import zlib
 import math, random
 from PySide6.QtCore import Qt, QRectF, QPointF
-from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics, QPainterPath
+from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics
 from PySide6.QtWidgets import QWidget
 
 from .render import Ctx, draw_shapes, draw_legs, draw_shadow, _line
 from .config import pet_cfg
+from .sprites import SEQUENCES
+from . import sound as SND
 
 
 class OverlayWindow(QWidget):
@@ -67,6 +69,17 @@ class PetActor(OverlayWindow):
         self.resize(int(self.LW * self.s) + 1, int(self.LH * self.s) + 1)
         self.setWindowOpacity(pc["opacity"] * cfg["global_opacity"])
         self._place_initial()
+
+        # Alphabet/Numbers sequence tiles (see sprites.SEQUENCES): which
+        # character is currently showing, and the Play/Pause + speed
+        # controls from the object's settings panel (pc["seq_playing"] /
+        # pc["seq_interval"]). None of this applies to any other object.
+        self.seq_chars = SEQUENCES.get(spec.id)
+        self.seq_index = 0
+        self.seq_accum = 0.0
+        self.cur_glyph = self.seq_chars[0] if self.seq_chars else ""
+        if self.seq_chars and pc["seq_playing"]:
+            SND.speak(self.cur_glyph)
 
     # ── geometry helpers ──
     @property
@@ -177,24 +190,44 @@ class PetActor(OverlayWindow):
                 self.fy = g.top() - self.Hp
                 self.x0 = self.rng.uniform(g.left(), g.right() - self.Wp)
         self.move(int(self.fx), int(self.fy))
+        if self.seq_chars:
+            if self.pc["seq_playing"]:
+                self.seq_accum += dt
+                interval = max(0.3, self.pc["seq_interval"])
+                if self.seq_accum >= interval:
+                    self.seq_accum -= interval
+                    self.seq_index = (self.seq_index + 1) % len(self.seq_chars)
+                    self.cur_glyph = self.seq_chars[self.seq_index]
+                    SND.speak(self.cur_glyph)
+            else:
+                self.seq_accum = 0.0
+
+    # ── click-to-speak ──
+    def mousePressEvent(self, ev):
+        # Only ever reached when the global "Click-through" setting is off -
+        # with it on (the default), clicks pass straight through to whatever
+        # is underneath, by design, so there's nothing to hook here. Gated by
+        # the single global "Sound" switch (cfg["sound_enabled"]) - there is
+        # no per-object sound setting any more.
+        if ev.button() == Qt.LeftButton and self.cfg["sound_enabled"]:
+            SND.speak(self.cur_glyph if self.seq_chars else self.spec.name)
+        super().mousePressEvent(ev)
 
     # ── drawing ──
-    def make_ctx(self, hue_extra=0.0):
+    def make_ctx(self):
         c = self.cfg
-        return Ctx(t=self.t, dir=self.dir, hue=(self.pc["hue"] + c["hue_shift"] + hue_extra) % 360,
-                   sat=c["saturation"], bri=c["brightness"], gray=c["grayscale"],
+        return Ctx(t=self.t, dir=self.dir,
+                   sat=c["saturation"], bri=c["brightness"],
                    outline=c["outline"], shadow=c["shadow"], shadow_op=c["shadow_opacity"],
                    W=self.LW, H=self.LH, rope=self.rope,
                    ang=math.sin(self.t * c["swing_speed"]) * c["swing_amplitude"],
-                   rot=self.rot, gait=self.gait)
-
-    hue_extra = 0.0
+                   rot=self.rot, gait=self.gait, glyph=self.cur_glyph)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, self.cfg["smooth"])
         p.scale(self.s, self.s)
-        paint_sprite(p, self.spec, self.make_ctx(self.hue_extra), self.off, self.dir)
+        paint_sprite(p, self.spec, self.make_ctx(), self.off, self.dir)
 
 
 def paint_sprite(p, spec, ctx, off=(0, 0), direction=1):
@@ -231,6 +264,15 @@ def paint_sprite(p, spec, ctx, off=(0, 0), direction=1):
 
 
 class BadgeActor(OverlayWindow):
+    # Fixed look - these used to be 15 separate settings (glow, pulse, sway,
+    # hanging thread, font, border width, corner radius...); now it's just a
+    # plain, friendly rounded label with the 4 things worth choosing
+    # (on/off, text, corner, colour) left as settings.
+    _BG = "#08080c"
+    _RADIUS = 10
+    _BORDER = 2
+    _MARGIN = 16
+
     def __init__(self, cfg, screen):
         super().__init__(cfg)
         self.cfg = cfg
@@ -238,24 +280,22 @@ class BadgeActor(OverlayWindow):
         self.t = 0.0
         # Built once here and reused by _font() below - the badge's font
         # never changes after construction (a settings change rebuilds a
-        # fresh BadgeActor entirely), so rebuilding a QFont from its family
-        # name on every single paintEvent (up to 60x/sec) was pure waste.
-        self._cached_font = QFont(cfg["badge_font"] or "Consolas")
-        self._cached_font.setPointSize(cfg["badge_font_size"]); self._cached_font.setBold(cfg["badge_bold"])
+        # fresh BadgeActor entirely), so rebuilding a QFont on every single
+        # paintEvent (up to 60x/sec) was pure waste.
+        self._cached_font = QFont("Consolas"); self._cached_font.setPointSize(11); self._cached_font.setBold(True)
         f = self._font()
         fm = QFontMetrics(f)
         self.tw = fm.horizontalAdvance(cfg["badge_text"] or " ")
         self.bw = self.tw + 28
         self.bh = f.pointSize() * 2 + 12
         self.top = cfg["badge_corner"].startswith("top")
-        self.thread = cfg["badge_thread_length"] if (cfg["badge_thread"] and self.top) else 0
         self.pad = 14
-        W = self.bw + 2 * self.pad + (40 if cfg["badge_sway"] else 0)
-        H = self.thread + self.bh + 2 * self.pad
+        W = self.bw + 2 * self.pad
+        H = self.bh + 2 * self.pad
         self.resize(W, H)
-        m = cfg["badge_margin"]
+        m = self._MARGIN
         self.move(self.geo.right() - W - m + 1 if "right" in cfg["badge_corner"] else self.geo.left() + m,
-                  self.geo.top() if self.top else self.geo.bottom() - H - m + 1)
+                  self.geo.top() + m if self.top else self.geo.bottom() - H - m + 1)
         self.setWindowOpacity(cfg["global_opacity"])
 
     def _font(self):
@@ -268,230 +308,10 @@ class BadgeActor(OverlayWindow):
         c = self.cfg
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, c["smooth"])
-        base = QColor(c["badge_color"])
-        pulse = (0.5 + 0.5 * math.sin(self.t * c["badge_pulse_speed"])) if c["badge_pulse"] else 1.0
-        neon = QColor(base)
-        white = QColor("#ffffff")
-        mix = 0.28 * pulse
-        neon = QColor(int(base.red() + (255 - base.red()) * mix), int(base.green() + (255 - base.green()) * mix),
-                      int(base.blue() + (255 - base.blue()) * mix))
-        if c["badge_sway"]:
-            p.translate(self.width() / 2, 0); p.rotate(math.sin(self.t * 1.2) * 3); p.translate(-self.width() / 2, 0)
-        cx = self.width() / 2
-        if self.thread:
-            pen = QPen(neon, 1); p.setPen(pen)
-            p.drawLine(QPointF(cx, 0), QPointF(cx, self.thread))
-        rect = QRectF(cx - self.bw / 2, self.thread + (0 if self.top else 0) + (self.pad if not self.top else 0),
-                      self.bw, self.bh)
-        if self.top and self.thread == 0:
-            rect.moveTop(self.pad)
-        r = c["badge_radius"]
-        if c["badge_glow"]:
-            for i in range(c["badge_glow_strength"], 0, -1):
-                g = QColor(neon); g.setAlpha(int(70 / i * (0.5 + 0.5 * pulse)))
-                p.setPen(QPen(g, c["badge_border_width"] + i * 1.6)); p.setBrush(Qt.NoBrush)
-                p.drawRoundedRect(rect, r, r)
-        bg = QColor(c["badge_bg_color"]); bg.setAlphaF(c["badge_bg_opacity"])
-        p.setPen(QPen(neon, c["badge_border_width"])); p.setBrush(bg)
-        p.drawRoundedRect(rect, r, r)
+        neon = QColor(c["badge_color"])
+        rect = QRectF(self.pad, self.pad, self.bw, self.bh)
+        bg = QColor(self._BG); bg.setAlphaF(0.92)
+        p.setPen(QPen(neon, self._BORDER)); p.setBrush(bg)
+        p.drawRoundedRect(rect, self._RADIUS, self._RADIUS)
         p.setFont(self._font()); p.setPen(neon)
         p.drawText(rect, Qt.AlignCenter, c["badge_text"])
-
-
-# ───────────────────────── custom text ─────────────────────────
-IN_PLACE = {"pulse", "float", "bounce", "shake", "blink", "wave", "rainbow", "spin", "typewriter", "none"}
-MOTION = {"marquee-left", "marquee-right", "rise", "fall", "walk", "fly"}
-
-
-class TextActor(OverlayWindow):
-    """User-defined text: any font/colour/box style, anchored anywhere, with an animation and/or a swing."""
-    def __init__(self, tc, cfg, screen, index=0):
-        super().__init__(cfg)
-        from PySide6.QtGui import QFontMetricsF
-        self.tc, self.cfg, self.index = tc, cfg, index
-        self.geo, self.avail = screen.geometry(), screen.availableGeometry()
-        self.t = 0.0
-        self.sc = tc["scale"] * cfg["global_scale"]
-        f = QFont(tc["font"] or "Segoe UI"); f.setPixelSize(max(6, int(tc["font_size"] * self.sc)))
-        f.setBold(tc["bold"]); f.setItalic(tc["italic"])
-        self.font_ = f
-        fm = QFontMetricsF(f)
-        self.fm = fm
-        text = tc["text"] if tc["text"] != "" else " "
-        self.tw = fm.horizontalAdvance(text) + 2
-        boxed = tc["style"] != "none"
-        self.padx = (fm.height() * 0.6 if boxed else 4)
-        self.pady = (fm.height() * 0.25 if boxed else 2)
-        self.bw = self.tw + 2 * self.padx
-        self.bh = fm.height() + 2 * self.pady
-        glow = (tc["glow_strength"] * 2.2 + 6) if tc["glow"] or tc["style"] == "neon-box" else 6
-        anim = tc["animation"]
-        rng = tc["anim_range"] * self.sc if anim in ("float", "bounce", "shake") else 0
-        wave = fm.height() * 0.5 if anim == "wave" else 0
-        self.m = glow + max(rng, wave) + tc["border_width"]
-        self.swing = tc["swing"]
-        self.rope = tc["swing_rope"] * self.sc
-        if self.swing:
-            reach = self.rope * math.sin(min(tc["swing_amp"], 1.2)) + self.bw / 2 + self.bh
-            self.W = int(2 * reach + 2 * self.m)
-            self.H = int(self.rope + self.bh * 1.6 + 2 * self.m)
-        else:
-            self.W = int(self.bw + 2 * self.m)
-            self.H = int(self.bh + 2 * self.m)
-        self.resize(self.W, self.H)
-        self.setWindowOpacity(tc["opacity"] * cfg["global_opacity"])
-        self.dir = 1
-        self.typed = 0.0
-        self._glyph_path_cache_key = None
-        self._glyph_path_cache = None
-        self._place()
-
-    # base position from the anchor
-    def _place(self):
-        tc, g, W, H = self.tc, self.geo, self.W, self.H
-        a, edge = tc["anchor"], 16
-        if a == "custom":
-            x = g.left() + tc["x_pct"] / 100 * g.width() - W / 2
-            y = g.top() + tc["y_pct"] / 100 * g.height() - (0 if self.swing else H / 2)
-        else:
-            v, h = (a.split("-") + ["center"])[:2] if "-" in a else ("middle", "center")
-            if a == "center": v, h = "middle", "center"
-            x = {"left": g.left() + edge, "center": g.left() + (g.width() - W) / 2, "right": g.right() - W - edge}[h]
-            y = {"top": g.top() + (0 if self.swing else edge), "middle": g.top() + (g.height() - H) / 2,
-                 "bottom": self.avail.bottom() - H - edge}[v]
-        x += tc["offset_x"]; y += tc["offset_y"]
-        if tc["animation"] not in MOTION or tc["animation"] in ("walk",):
-            x = min(max(x, g.left() - 2 * W), g.right() + W)
-        self.bx, self.by = x, y
-        self.fx, self.fy = x, y
-        if tc["animation"] in ("marquee-right",): self.fx = g.left() - W
-        if tc["animation"] == "marquee-left": self.fx = g.right()
-        if tc["animation"] == "fall": self.fy = g.top() - H
-        if tc["animation"] == "rise": self.fy = g.bottom()
-        if tc["animation"] in ("walk", "fly"): self.fx = g.left() + (g.width() - W) * 0.5
-        self.move(int(self.fx), int(self.fy))
-
-    def step(self, dt):
-        tc, g = self.tc, self.geo
-        sp = tc["anim_speed"] * self.cfg["global_speed"]
-        self.t += dt * sp
-        an = tc["animation"]
-        v = 120 * sp
-        if an == "marquee-left":
-            self.fx -= v * dt
-            if self.fx + self.W < g.left(): self.fx = g.right()
-        elif an == "marquee-right":
-            self.fx += v * dt
-            if self.fx > g.right(): self.fx = g.left() - self.W
-        elif an == "fall":
-            self.fy += v * dt
-            if self.fy > g.bottom(): self.fy = g.top() - self.H
-        elif an == "rise":
-            self.fy -= v * dt
-            if self.fy + self.H < g.top(): self.fy = g.bottom()
-        elif an in ("walk", "fly"):
-            self.fx += self.dir * v * dt
-            lo, hi = g.left(), g.right() - self.W
-            if self.fx < lo: self.fx, self.dir = lo, 1
-            if self.fx > hi: self.fx, self.dir = hi, -1
-            self.fy = self.by + (math.sin(self.t * 1.6) * tc["anim_range"] if an == "fly" else 0)
-        if an == "typewriter":
-            self.typed += dt * 6 * sp
-            n = len(tc["text"])
-            if self.typed > n + 8: self.typed = 0.0
-        if an in MOTION:
-            self.move(int(self.fx), int(self.fy))
-
-    # ── painting ──
-    def _colors(self):
-        tc = self.tc
-        col = QColor(tc["color"])
-        if tc["animation"] == "rainbow":
-            col = QColor.fromHslF((self.t * 0.25) % 1.0, 1.0, 0.6)
-        return col
-
-    def paintEvent(self, _):
-        tc, an, t = self.tc, self.tc["animation"], self.t
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.TextAntialiasing)
-        if an == "blink" and math.sin(t * 5) < 0:
-            return
-        # attach point + body offset
-        if self.swing:
-            ang = math.sin(self.t * tc["swing_speed"]) * tc["swing_amp"]
-            px, py = self.W / 2, 0
-            p.setPen(QPen(QColor(tc["thread_color"]), max(1.0, self.sc * 1.2)))
-            ax = px + self.rope * math.sin(ang); ay = self.rope * math.cos(ang)
-            p.drawLine(QPointF(px, py), QPointF(ax, ay))
-            p.translate(ax, ay); p.rotate(math.degrees(ang)); p.translate(0, self.bh / 2)
-        else:
-            p.translate(self.W / 2, self.H / 2)
-        rng = tc["anim_range"] * self.sc
-        if an == "float":  p.translate(0, math.sin(t * 2) * rng)
-        elif an == "bounce": p.translate(0, -abs(math.sin(t * 3)) * rng)
-        elif an == "shake": p.translate(math.sin(t * 40) * rng * 0.25, math.cos(t * 33) * rng * 0.12)
-        elif an == "pulse":
-            s = 1 + 0.12 * math.sin(t * 3); p.scale(s, s)
-        elif an == "spin":
-            p.scale(max(0.06, abs(math.cos(t * 1.5))), 1)
-        self._draw_body(p)
-
-    def _draw_body(self, p):
-        tc, an = self.tc, self.tc["animation"]
-        col = self._colors()
-        style = tc["style"]
-        rect = QRectF(-self.bw / 2, -self.bh / 2, self.bw, self.bh)
-        r = tc["radius"] * self.sc if style != "pill" else self.bh / 2
-        bwid = tc["border_width"] * (1.5 if style == "sticker" else 1)
-        if style in ("pill", "neon-box", "sticker"):
-            if style == "neon-box" or (tc["glow"] and style == "pill"):
-                for i in range(tc["glow_strength"], 0, -1):
-                    g = QColor(col); g.setAlpha(int(70 / i))
-                    p.setPen(QPen(g, bwid + i * 1.7)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(rect, r, r)
-            bg = QColor(tc["bg_color"]); bg.setAlphaF(tc["bg_opacity"])
-            p.setPen(QPen(QColor("#111111") if style == "sticker" else col, bwid)); p.setBrush(bg)
-            p.drawRoundedRect(rect, r, r)
-        elif style == "underline":
-            y = rect.bottom() - 1
-            if tc["glow"]:
-                for i in range(tc["glow_strength"], 0, -1):
-                    g = QColor(col); g.setAlpha(int(70 / i)); p.setPen(QPen(g, bwid + i * 1.7)); p.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
-            p.setPen(QPen(col, bwid)); p.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
-        text = tc["text"]
-        if an == "typewriter":
-            text = text[: int(self.typed)]
-        fm = self.fm
-        base_y = fm.ascent() - fm.height() / 2
-        x0 = -self.tw / 2 + 1
-        fillcol = col
-        if an == "wave":
-            # Each glyph's vertical offset depends on self.t, which changes
-            # every frame, so the path geometry itself must be rebuilt here -
-            # it can't be cached like the other animations below.
-            path = QPainterPath()
-            x = x0
-            for i, ch in enumerate(text):
-                dy = math.sin(self.t * 4 + i * 0.7) * fm.height() * 0.25
-                path.addText(QPointF(x, base_y + dy), self.font_, ch)
-                x += fm.horizontalAdvance(ch)
-        else:
-            # Everything else (pulse/float/bounce/shake/spin/blink/rainbow/
-            # none, and typewriter between character reveals) draws the same
-            # glyph outlines every frame - only the QPainter transform or pen
-            # colour changes. Extracting that outline via addText() is the
-            # most expensive part of this paintEvent (called up to 60x/sec
-            # per text object), so cache it and only rebuild when the text
-            # actually changes (e.g. the next character in a typewriter).
-            if text != self._glyph_path_cache_key:
-                self._glyph_path_cache = QPainterPath()
-                self._glyph_path_cache.addText(QPointF(x0, base_y), self.font_, text)
-                self._glyph_path_cache_key = text
-            path = self._glyph_path_cache
-        if tc["glow"] and style != "sticker":
-            for i in range(tc["glow_strength"], 0, -1):
-                g = QColor(fillcol); g.setAlpha(int(60 / i))
-                p.setPen(QPen(g, i * 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(path)
-        if tc["outline"] or style == "sticker":
-            p.setPen(QPen(QColor("#000000"), max(2.0, self.sc * 3), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(path)
-        p.setPen(Qt.NoPen); p.setBrush(fillcol); p.drawPath(path)

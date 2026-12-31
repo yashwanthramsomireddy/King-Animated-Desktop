@@ -88,6 +88,21 @@ def badge_px(eng):
     b = eng.badges[0]; b.t = 0.7; return pixels(b)
 
 
+def click_speaks(eng):
+    from king_pets import sound as SND
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent, QPointF
+    spoken = []
+    orig = SND.speak
+    SND.speak = lambda t: spoken.append(t)
+    try:
+        ev = QMouseEvent(QEvent.MouseButtonPress, QPointF(2, 2), QPointF(2, 2), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        eng.actors[0].mousePressEvent(ev)
+    finally:
+        SND.speak = orig
+    return bool(spoken)
+
+
 W = lambda **k: dict(pets=("cat",), **k)
 # key: (baseline overrides, changed overrides, world kwargs, observer)
 PX = snap
@@ -104,6 +119,7 @@ CASES = {
     "fps": ({"fps": 60}, {"fps": 30}, {}, lambda e: e.timer.interval()),
     "always_on_top": ({}, {"always_on_top": False}, {}, lambda e: bool(e.actors[0].windowFlags() & Qt.WindowStaysOnTopHint)),
     "click_through": ({}, {"click_through": False}, {}, lambda e: bool(e.actors[0].windowFlags() & Qt.WindowTransparentForInput)),
+    "sound_enabled": ({"sound_enabled": True}, {"sound_enabled": False}, {}, click_speaks),
     "global_scale": ({}, {"global_scale": 2.0}, {}, lambda e: e.actors[0].width()),
     "global_speed": ({}, {"global_speed": 3.0}, {}, lambda e: xy(e, 60)),
     "global_opacity": ({}, {"global_opacity": 0.4}, {}, lambda e: round(e.actors[0].windowOpacity(), 2)),
@@ -111,12 +127,8 @@ CASES = {
     "theme": ({"theme": "pitch-black"}, {"theme": "white"}, {}, lambda e: TH.colors(e.cfg["theme"], "#00ffd0")["bg"]),
     "ui_accent": ({"ui_accent": "#00ffd0"}, {"ui_accent": "#ff3366"}, {}, lambda e: TH.colors("pitch-black", e.cfg["ui_accent"])["accent"]),
     # ── Appearance ──
-    "hue_shift": ({}, {"hue_shift": 120}, {}, PX),
     "saturation": ({}, {"saturation": 0.2}, {}, PX),
     "brightness": ({}, {"brightness": 0.5}, {}, PX),
-    "grayscale": ({}, {"grayscale": True}, {}, PX),
-    "rainbow": ({"rainbow": False}, {"rainbow": True, "rainbow_speed": 1.0}, {}, lambda e: (e.timer.stop(), [e.tick() or e.clock.start() for _ in range(1)], setattr(e.actors[0], "t", 1.7), setattr(e, "rainbow", 0), e.__setattr__("rainbow", 0), [ (setattr(e,"rainbow",(e.rainbow+0.4*e.cfg["rainbow_speed"]*360)%360 if e.cfg["rainbow"] else 0), setattr(e.actors[0],"hue_extra",e.rainbow)) ], pixels(e.actors[0]))[-1]),
-    "rainbow_speed": ({"rainbow": True, "rainbow_speed": 0.1}, {"rainbow": True, "rainbow_speed": 0.9}, {}, lambda e: (e.__setattr__("rainbow", (0.4 * e.cfg["rainbow_speed"] * 360) % 360), setattr(e.actors[0], "hue_extra", e.rainbow), setattr(e.actors[0], "t", 1.7), pixels(e.actors[0]))[-1]),
     "outline": ({"outline": "auto"}, {"outline": "white"}, {}, PX),
     "shadow": ({"shadow": True}, {"shadow": False}, {}, PX),
     "shadow_opacity": ({"shadow": True, "shadow_opacity": 0.1}, {"shadow": True, "shadow_opacity": 0.9}, {}, PX),
@@ -148,21 +160,6 @@ CASES = {
     "badge_text": ({}, {"badge_text": "Hello World Long Text"}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
     "badge_corner": ({}, {"badge_corner": "bottom-left"}, {"badge": True}, badge_geo),
     "badge_color": ({}, {"badge_color": "#ff0066"}, {"badge": True}, badge_px),
-    "badge_bg_color": ({}, {"badge_bg_color": "#3300ff"}, {"badge": True}, badge_px),
-    "badge_bg_opacity": ({"badge_bg_opacity": 1.0}, {"badge_bg_opacity": 0.1}, {"badge": True}, badge_px),
-    "badge_glow": ({"badge_glow": True}, {"badge_glow": False}, {"badge": True}, badge_px),
-    "badge_glow_strength": ({"badge_glow": True, "badge_glow_strength": 1}, {"badge_glow": True, "badge_glow_strength": 10}, {"badge": True}, badge_px),
-    "badge_pulse": ({"badge_pulse": True}, {"badge_pulse": False}, {"badge": True}, badge_px),
-    "badge_pulse_speed": ({"badge_pulse": True, "badge_pulse_speed": 0.3}, {"badge_pulse": True, "badge_pulse_speed": 6.0}, {"badge": True}, badge_px),
-    "badge_font": ({"badge_font": "Consolas"}, {"badge_font": "DejaVu Serif"}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
-    "badge_font_size": ({}, {"badge_font_size": 24}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
-    "badge_bold": ({"badge_bold": True}, {"badge_bold": False}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
-    "badge_border_width": ({"badge_border_width": 1}, {"badge_border_width": 5}, {"badge": True}, badge_px),
-    "badge_radius": ({"badge_radius": 0}, {"badge_radius": 20}, {"badge": True}, badge_px),
-    "badge_thread": ({"badge_thread": True}, {"badge_thread": False}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
-    "badge_thread_length": ({"badge_thread_length": 10}, {"badge_thread_length": 120}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
-    "badge_margin": ({"badge_margin": 0}, {"badge_margin": 150}, {"badge": True}, badge_geo),
-    "badge_sway": ({"badge_sway": False}, {"badge_sway": True}, {"badge": True}, lambda e: (badge_geo(e), badge_px(e))),
 }
 
 
@@ -182,30 +179,18 @@ def test_setting_has_an_effect(key):
 
 
 def test_every_global_setting_is_covered_here_or_below():
-    special = {"monitor", "keep_on_top_interval", "start_with_windows", "pause_fullscreen", "pause_on_battery", "quiet_hours", "quiet_start", "quiet_end"}
+    special = {"monitor", "keep_on_top_interval", "start_with_windows", "pause_fullscreen"}
     missing = {s["key"] for s in C.SCHEMA} - set(CASES) - special
     assert not missing, f"no behavioural test for: {sorted(missing)}"
 
 
 # ── settings that act through the engine's visibility check / autostart ──
-def test_pause_fullscreen_and_battery_and_quiet(monkeypatch):
-    for key, patch, val in (("pause_fullscreen", "fullscreen_app_active", True), ("pause_on_battery", "on_battery", True)):
-        monkeypatch.setattr(PU, patch, lambda *a, **k: val)
-        off = world({key: False}); off.check_visibility()
-        on = world({key: True}); on.check_visibility()
-        assert off.hidden_reason is None and on.hidden_reason is not None, key
-        off.clear(); on.clear()
-    monkeypatch.setattr(PU, "in_quiet_hours", lambda s, e, now=None: True)
-    q = world({"quiet_hours": True}); q.check_visibility()
-    nq = world({"quiet_hours": False}); nq.check_visibility()
-    assert q.hidden_reason == "quiet" and nq.hidden_reason is None
-    q.clear(); nq.clear()
-
-
-def test_quiet_hours_window_is_what_the_user_typed():
-    import datetime as dt
-    n = dt.datetime(2026, 1, 1, 10, 0)
-    assert PU.in_quiet_hours("09:00", "11:00", n) and not PU.in_quiet_hours("12:00", "13:00", n)
+def test_pause_fullscreen(monkeypatch):
+    monkeypatch.setattr(PU, "fullscreen_app_active", lambda *a, **k: True)
+    off = world({"pause_fullscreen": False}); off.check_visibility()
+    on = world({"pause_fullscreen": True}); on.check_visibility()
+    assert off.hidden_reason is None and on.hidden_reason is not None
+    off.clear(); on.clear()
 
 
 def test_start_with_windows_calls_registry_helper(monkeypatch):
@@ -230,7 +215,6 @@ PET_CASES = {
     "scale": ({}, {"scale": 2.0}, lambda e: e.actors[0].width()),
     "speed": ({}, {"speed": 3.0}, lambda e: xy(e, 40)),
     "opacity": ({}, {"opacity": 0.3}, lambda e: round(e.actors[0].windowOpacity(), 2)),
-    "hue": ({}, {"hue": 150}, lambda e: snap(e)),
     "flip": ({}, {"flip": True}, lambda e: e.actors[0].dir),
     "zone": ({}, {"zone": "top"}, lambda e: round(e.actors[0].y0)),
 }

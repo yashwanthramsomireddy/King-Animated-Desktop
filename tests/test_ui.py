@@ -6,10 +6,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 import shiboken6
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton, QMessageBox
 from PySide6.QtCore import Qt
 
-from king_pets import config as C, platform_utils as PU, about_info as AI
+from king_pets import config as C, platform_utils as PU, about_info as AI, sound as SND
 from king_pets.engine import Engine
 from king_pets.ui import SettingsDialog, SliderSpin, ColorButton
 
@@ -165,6 +165,130 @@ def test_shuffle_replaces_selection_with_ten_random_objects(dlg):
     # unchecked ones (if any were enabled before) are actually turned off, not just hidden
     for pid in ({"cat", "fox"} - chosen):
         assert dlg.cfg["pets"][pid]["enabled"] is False
+
+
+def test_random_showcase_cycles_ten_objects_and_speaks_each_without_touching_desktop_selection(dlg, monkeypatch):
+    spoken = []
+    monkeypatch.setattr(SND, "speak", lambda t: spoken.append(t))
+    before = {pid: d.get("enabled", False) for pid, d in dlg.cfg["pets"].items()}
+    dlg.items["cat"].setCheckState(Qt.Checked)
+
+    assert dlg.showcase_btn.text() == "🎲 Random Showcase"
+    dlg._toggle_showcase()                      # start
+    ctrl = dlg._showcase_ctrl
+    assert ctrl.running() and ctrl.actor is not None
+    assert dlg.showcase_btn.text() == "⏹ Stop showcase"
+    # manually adding/removing on the Objects tab must keep working exactly
+    # as normal while a showcase is running - it's a separate thing.
+    dlg.items["fox"].setCheckState(Qt.Checked)
+    assert dlg.cfg["pets"]["fox"]["enabled"] is True
+
+    seen = 0
+    while ctrl.running() and seen < 15:
+        ctrl._advance()    # simulates the 3-second step timer firing: speak current, show next
+        seen += 1
+    assert not ctrl.running()
+    assert dlg.showcase_btn.text() == "🎲 Random Showcase"
+    assert len(spoken) == 10
+    assert len(set(spoken)) == 10    # 10 distinct objects, no repeats
+    # the real desktop selection (Objects tab checkboxes) is untouched -
+    # the showcase never writes to cfg["pets"] or calls engine.rebuild().
+    after = {pid: d.get("enabled", False) for pid, d in dlg.cfg["pets"].items()}
+    assert before.get("cat", False) is False   # wasn't enabled before this test touched it
+    assert after["cat"] is True and after["fox"] is True
+
+
+def test_random_showcase_stop_button_cleans_up_mid_run(dlg, monkeypatch):
+    monkeypatch.setattr(SND, "speak", lambda t: None)
+    dlg._toggle_showcase()
+    ctrl = dlg._showcase_ctrl
+    assert ctrl.actor is not None
+    dlg._toggle_showcase()                      # Stop
+    assert not ctrl.running() and ctrl.actor is None
+    assert dlg.showcase_btn.text() == "🎲 Random Showcase"
+
+
+def test_quick_sound_toggle_on_objects_tab_stays_in_sync_with_settings_tab(dlg):
+    # Still one global Sound switch (not per-object) - but reachable right
+    # from the Objects tab where people look for it, and it must track the
+    # Settings-tab checkbox both ways.
+    assert dlg.quick_sound.isChecked() is True
+    dlg.quick_sound.setChecked(False)
+    assert dlg.cfg["sound_enabled"] is False
+    assert dlg.widgets["sound_enabled"].isChecked() is False
+    dlg.widgets["sound_enabled"].set(True)
+    assert dlg.cfg["sound_enabled"] is True
+    assert dlg.quick_sound.isChecked() is True
+
+
+def test_random_showcase_respects_sound_off(dlg, monkeypatch):
+    spoken = []
+    monkeypatch.setattr(SND, "speak", lambda t: spoken.append(t))
+    dlg.widgets["sound_enabled"].set(False); dlg.cfg["sound_enabled"] = False
+    dlg._toggle_showcase()
+    ctrl = dlg._showcase_ctrl
+    assert ctrl.actor is not None
+    ctrl._advance()    # would speak the first object's name if sound were on
+    assert spoken == []
+    ctrl.stop()
+
+
+def test_random_showcase_moves_like_a_normal_pet_not_frozen_centre_screen(dlg, monkeypatch):
+    # v2.0's first cut froze a big centred copy in place; per feedback, it
+    # should behave exactly like ticking the object yourself - same size,
+    # same movement - so there's no separate "frozen centre" placement logic
+    # left to test for, and the actor must actually be driven by step().
+    monkeypatch.setattr(SND, "speak", lambda t: None)
+    dlg._toggle_showcase()
+    ctrl = dlg._showcase_ctrl
+    a = ctrl.actor
+    assert a is not None
+    x0, y0, t0 = a.x(), a.y(), a.t
+    for _ in range(40):                 # ~1.3s of animation ticks
+        ctrl._animate()
+    moved_or_animated = (a.x(), a.y()) != (x0, y0) or a.t != t0
+    assert moved_or_animated
+    ctrl.stop()
+
+
+def test_random_showcase_stops_when_settings_window_is_closed(dlg, monkeypatch):
+    monkeypatch.setattr(SND, "speak", lambda t: None)
+    dlg.show(); app.processEvents()
+    dlg._toggle_showcase()
+    ctrl = dlg._showcase_ctrl
+    assert ctrl.running()
+    dlg.hide()
+    assert not ctrl.running()
+
+
+def test_hidden_schema_settings_have_no_widget_but_still_work(dlg):
+    # v2.0 simplification: fine-tuning knobs (fly_wobble, walk_speed, ...)
+    # were pulled out of the visible SCHEMA to declutter Settings, but they
+    # must still be real, coerced, config.json-overridable cfg keys for
+    # anyone who edits the file directly.
+    for s in C.HIDDEN_SCHEMA:
+        assert s["key"] not in dlg.widgets, s["key"]
+        assert s["key"] not in {sc["key"] for sc in C.SCHEMA}
+    cfg = C.sanitize({"fly_wobble": 77})
+    assert cfg["fly_wobble"] == 77
+
+
+def test_test_sound_button_speaks_and_reports_result(dlg, monkeypatch):
+    calls = []
+    monkeypatch.setattr(SND, "speak", lambda t: calls.append(t))
+    monkeypatch.setattr(SND, "last_ok", lambda: True)
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append("info"))
+    dlg._test_sound()
+    assert calls and calls[0]
+    assert shown == ["info"]
+
+    monkeypatch.setattr(SND, "last_ok", lambda: False)
+    monkeypatch.setattr(SND, "last_error", lambda: "no text-to-speech engine available")
+    warned = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append("warn"))
+    dlg._test_sound()
+    assert warned == ["warn"]
 
 
 def test_reset_all_and_import_export(dlg, tmp_path, monkeypatch):

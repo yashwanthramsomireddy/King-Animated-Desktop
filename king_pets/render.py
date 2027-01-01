@@ -12,7 +12,7 @@
 Colours are "#rrggbb" or ("#rrggbb", alpha 0..1)."""
 import math
 from PySide6.QtCore import Qt, QPointF, QRectF
-from PySide6.QtGui import QColor, QPen, QBrush, QPolygonF, QFont
+from PySide6.QtGui import QColor, QPen, QBrush, QPolygonF, QFont, QRadialGradient
 
 
 class Ctx:
@@ -46,6 +46,24 @@ class Ctx:
         out = QColor.fromHslF(max(h, 0.0), s, l, alpha)
         return out
 
+    def shaded(self, fill, cx, cy, r):
+        """A soft glossy radial fill instead of a flat colour: a highlight
+        near the upper-left fading through the true colour to a darker rim.
+        Pure rendering polish - the silhouette (and every sprite's logic)
+        is unchanged, every filled shape just reads as rounded/3D instead of
+        flat. Falls back to a flat brush for slivers too small to show it
+        (and for None r, used by callers that can't offer one)."""
+        c = self.c(fill)
+        if r is None or r < 3:
+            return QBrush(c)
+        hi = QColor(c); hi = hi.lighter(148); hi.setAlphaF(c.alphaF())
+        lo = QColor(c); lo = lo.darker(128); lo.setAlphaF(c.alphaF())
+        g = QRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 1.7)
+        g.setColorAt(0.0, hi)
+        g.setColorAt(0.55, c)
+        g.setColorAt(1.0, lo)
+        return QBrush(g)
+
     def pen(self, brush_color):
         m = self.outline
         if m == "none":
@@ -70,19 +88,22 @@ def draw_shapes(p, shapes, ctx):
         if op == "e":
             _, cx, cy, rx, ry, fill = sh
             b = ctx.c(fill)
-            p.setBrush(b); p.setPen(ctx.pen(b))
+            p.setBrush(ctx.shaded(fill, cx, cy, max(rx, ry))); p.setPen(ctx.pen(b))
             p.drawEllipse(QPointF(cx, cy), rx, ry)
         elif op == "r":
             _, x, y, w, h, fill, rad = sh
             b = ctx.c(fill)
-            p.setBrush(b); p.setPen(ctx.pen(b))
+            p.setBrush(ctx.shaded(fill, x + w / 2, y + h / 2, max(w, h) / 2)); p.setPen(ctx.pen(b))
             p.drawRoundedRect(QRectF(x, y, w, h), rad, rad)
         elif op == "l":
             _line(p, ctx, *sh[1:])
         elif op == "p":
             _, pts, fill = sh
             b = ctx.c(fill)
-            p.setBrush(b); p.setPen(ctx.pen(b))
+            xs = [pt[0] for pt in pts]; ys = [pt[1] for pt in pts]
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            r = max(max(xs) - min(xs), max(ys) - min(ys)) / 2
+            p.setBrush(ctx.shaded(fill, cx, cy, r)); p.setPen(ctx.pen(b))
             p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in pts]))
         elif op == "a":
             _, cx, cy, rx, ry, st, sp, col, w = sh

@@ -65,7 +65,7 @@ def page(title, desc, body, active):
 
 
 # ───────────────────────── index ─────────────────────────
-n_obj = 200
+n_obj = 207
 index_body = f"""
 <header class="hero"><div class="wrap">
 <span class="pill">Windows 10 / 11</span><span class="pill">Free &amp; open source</span><span class="pill">No ads &middot; no tracking</span>

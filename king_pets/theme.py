@@ -9,6 +9,12 @@ PALETTES = {
                         text="#ececf1", muted="#8b8d98", tile="#12131a"),
     "white": dict(bg="#ffffff", panel="#f4f5f8", panel2="#e9ebf1", input="#ffffff", border="#c9cdd8",
                   text="#14151a", muted="#5d6170", tile="#d9deea"),
+    # Preview/sample theme for the "futuristic" redesign direction - deep
+    # space-navy glass panels, a glowing cyan border on every panel instead
+    # of a plain grey one. Pick it from the theme dropdown to try it live;
+    # nothing else in the app changes when it's selected.
+    "futuristic": dict(bg="#04060c", panel="#0a0f1c", panel2="#101c33", input="#0a0f1c", border="#22e5ff",
+                        text="#eaf6ff", muted="#6fa2c4", tile="#0b1526"),
 }
 
 
@@ -65,12 +71,21 @@ QTabBar::tab {{ background:{c['panel']}; color:{c['muted']}; padding:8px 16px; b
   border-bottom:none; margin-right:2px; border-top-left-radius:7px; border-top-right-radius:7px; }}
 QTabBar::tab:selected {{ background:{c['bg']}; color:{c['accent']}; border-bottom:2px solid {c['accent']}; }}
 QTabBar::tab:hover:!selected {{ color:{c['text']}; }}
-QPushButton {{ background:{c['panel2']}; color:{c['text']}; border:1px solid {c['border']};
-  border-radius:7px; padding:6px 14px; }}
+QPushButton {{ color:{c['text']}; border:1px solid {c['border']}; border-radius:8px; padding:6px 14px;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {c['panel2']}, stop:1 {c['panel']}); }}
 QPushButton:hover {{ border-color:{c['accent']}; color:{c['accent']}; }}
-QPushButton:pressed, QPushButton:default {{ border-color:{c['accent']}; }}
-QPushButton:default {{ background:{c['accent']}; color:{c['accent_text']}; font-weight:bold; }}
+QPushButton:pressed {{ border-color:{c['accent']};
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {c['panel']}, stop:1 {c['panel2']}); }}
+QPushButton:default {{ color:{c['accent_text']}; font-weight:bold; border-color:{c['accent']};
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {c['accent']}, stop:1 {c['accent']}); }}
 QPushButton:default:hover {{ color:{c['accent_text']}; }}
+QPushButton#showcaseBtn {{ font-weight:bold; border-radius:16px; border:1.5px solid #e8e8e8;
+  color:#ffffff; padding:7px 18px;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #3a3a3a, stop:0.5 #161616, stop:1 #000000); }}
+QPushButton#showcaseBtn:hover {{ border-color:#ffffff; color:#ffffff;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #4a4a4a, stop:0.5 #202020, stop:1 #000000); }}
+QPushButton#showcaseBtn:pressed {{ border-color:#bbbbbb;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #000000, stop:0.5 #161616, stop:1 #3a3a3a); }}
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{ background:{c['input']}; color:{c['text']};
   border:1px solid {c['border']}; border-radius:6px; padding:4px 8px;
   selection-background-color:{c['accent']}; selection-color:{c['accent_text']}; }}
@@ -90,8 +105,9 @@ QListWidget {{ background:{c['panel']}; border:1px solid {c['border']}; border-r
 QListWidget::item {{ color:{c['text']}; border:1px solid transparent; border-radius:9px; padding:4px; }}
 QListWidget::item:hover {{ background:{c['panel2']}; }}
 QListWidget::item:selected {{ background:{c['accent_bg']}; border:1px solid {c['accent']}; color:{c['text']}; }}
-QGroupBox {{ border:1px solid {c['border']}; border-radius:9px; margin-top:16px; padding-top:12px; }}
-QGroupBox::title {{ subcontrol-origin:margin; left:12px; padding:0 6px; color:{c['accent']}; }}
+QGroupBox {{ border:1px solid {c['border']}; border-radius:12px; margin-top:16px; padding-top:14px;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {c['panel']}, stop:1 {c['panel2']}); }}
+QGroupBox::title {{ subcontrol-origin:margin; left:12px; padding:0 8px; color:{c['accent']}; font-weight:bold; }}
 QScrollBar:vertical {{ background:{c['bg']}; width:12px; margin:0; }}
 QScrollBar::handle:vertical {{ background:{c['border']}; border-radius:6px; min-height:30px; }}
 QScrollBar::handle:vertical:hover {{ background:{c['muted']}; }}
@@ -104,7 +120,8 @@ QMenu::item {{ padding:6px 22px; border-radius:4px; }}
 QMenu::item:selected {{ background:{c['accent']}; color:{c['accent_text']}; }}
 QMenu::separator {{ height:1px; background:{c['border']}; margin:4px 8px; }}
 QMessageBox {{ background:{c['bg']}; }}
-QFrame#card {{ background:{c['panel']}; border:1px solid {c['border']}; border-radius:12px; }}
+QFrame#card {{ border:1px solid {c['border']}; border-radius:14px;
+  background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {c['panel']}, stop:1 {c['panel2']}); }}
 """
 
 

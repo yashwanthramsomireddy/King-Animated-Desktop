@@ -5,17 +5,99 @@ from PySide6.QtGui import QPixmap, QPainter, QColor, QIcon
 from PySide6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QLabel, QLineEdit,
                                QComboBox, QListWidget, QListWidgetItem, QPushButton, QCheckBox, QSlider,
                                QSpinBox, QDoubleSpinBox, QFormLayout, QScrollArea, QGroupBox, QColorDialog,
-                               QFileDialog, QMessageBox, QListView, QFrame, QSplitter)
+                               QFileDialog, QMessageBox, QListView, QFrame, QSplitter, QGraphicsDropShadowEffect)
 
 from . import config as C
 from .sprites import REGISTRY, CATEGORIES, SEQUENCES
 from .render import Ctx
-from .actors import paint_sprite
+from .actors import paint_sprite, PetActor
 from . import platform_utils as PU
 from . import theme as TH
 from . import about_info as AI
+from . import sound as SND
 
 TILE = {"color": "#12131a"}
+
+
+class _ShowcaseController:
+    """Drives the "Random Showcase" button: picks 10 random objects and shows
+    them one at a time, each moving/animating completely normally - walking,
+    flying, swinging etc. exactly as it would if you'd ticked it yourself -
+    for 3 seconds, then speaks its name and moves on to the next. It's still
+    entirely separate from the Objects tab's checkboxes (cfg["pets"]): it
+    never touches your config or calls engine.rebuild(), so whatever you've
+    manually ticked keeps showing on screen, untouched, the whole time."""
+    STEP_MS = 3000      # how long each object stays up before its name is spoken and it's swapped
+    FRAME_MS = 33       # animation tick, ~30fps
+
+    def __init__(self, dlg):
+        self.dlg = dlg
+        self.queue = []
+        self.actor = None
+        self.anim_timer = QTimer(dlg); self.anim_timer.timeout.connect(self._animate)
+        self.step_timer = QTimer(dlg); self.step_timer.setSingleShot(True)
+        self.step_timer.timeout.connect(self._advance)
+
+    def running(self):
+        return bool(self.queue) or self.actor is not None
+
+    def start(self):
+        if self.running():
+            return
+        self.queue = random.sample(list(REGISTRY.keys()), min(10, len(REGISTRY)))
+        self.dlg.showcase_btn.setText("⏹ Stop showcase")
+        self.anim_timer.start(self.FRAME_MS)
+        self._show_next()
+
+    def stop(self):
+        self.queue = []
+        self.step_timer.stop(); self.anim_timer.stop()
+        self._clear_actor()
+        self.dlg.showcase_btn.setText("🎲 Random Showcase")
+
+    def _clear_actor(self):
+        if self.actor is not None:
+            self.actor.close(); self.actor.deleteLater(); self.actor = None
+
+    def _advance(self):
+        # The 3 seconds for the current object are up: say its name, then
+        # replace it with the next one in the queue (or stop if that was
+        # the last of the 10).
+        if self.actor is not None and self.dlg.cfg.get("sound_enabled", True):
+            SND.speak(self.actor.spec.name)
+        self._show_next()
+
+    def _show_next(self):
+        self._clear_actor()
+        if not self.queue:
+            self.stop()
+            return
+        pid = self.queue.pop(0)
+        spec = REGISTRY[pid]
+        screen = QApplication.primaryScreen()
+        # Same cfg as your real desktop pets - same size/speed settings, same
+        # placement logic (_place_initial, called by PetActor itself) - so it
+        # behaves exactly like a normal one, moving around as usual, not
+        # frozen in place.
+        self.actor = PetActor(spec, C.sanitize(copy.deepcopy(self.dlg.cfg)), screen)
+        self.actor.show()
+        self.step_timer.start(self.STEP_MS)
+
+    def _animate(self):
+        if self.actor is not None:
+            self.actor.step(self.FRAME_MS / 1000.0)
+            self.actor.update()
+
+
+def _elevate(widget, blur=22, y=5, alpha=130):
+    """A soft drop shadow under a card/group box - the one bit of visual
+    depth QSS alone can't do, so it's applied here in Python instead. Purely
+    cosmetic (no effect on layout or behaviour); every "card"-style panel in
+    the Settings window gets one, for a lifted, less flat look."""
+    eff = QGraphicsDropShadowEffect(widget)
+    eff.setBlurRadius(blur); eff.setOffset(0, y); eff.setColor(QColor(0, 0, 0, alpha))
+    widget.setGraphicsEffect(eff)
+    return widget
 
 
 def preview_pixmap(spec, size=84):
@@ -216,6 +298,13 @@ class SettingsDialog(QDialog):
         for text, fn in (("Select shown", lambda: self.bulk(True)), ("Clear shown", lambda: self.bulk(False)),
                          ("Shuffle (random 10)", self.shuffle)):
             b = QPushButton(text); b.clicked.connect(lambda _=False, f=fn: f()); row2.addWidget(b)
+        self.showcase_btn = QPushButton("🎲 Random Showcase"); self.showcase_btn.setObjectName("showcaseBtn")
+        self.showcase_btn.setToolTip("Shows 10 random objects one by one, full-size on screen, and speaks each "
+                                      "name - doesn't change what's on your desktop (manually-added objects are "
+                                      "untouched the whole time).")
+        self.showcase_btn.clicked.connect(self._toggle_showcase)
+        _elevate(self.showcase_btn, blur=14, y=3, alpha=120)
+        row2.addWidget(self.showcase_btn)
 
         self.list = QListWidget(); self.list.setViewMode(QListView.IconMode)
         self.list.setIconSize(QSize(84, 84)); self.list.setResizeMode(QListView.Adjust)
@@ -233,11 +322,19 @@ class SettingsDialog(QDialog):
         self.list.currentItemChanged.connect(self._select)
         left.addWidget(self.list, 1)
 
-        right = QGroupBox("Selected object"); lay.addWidget(right, 2)
+        right = _elevate(QGroupBox("Selected object")); lay.addWidget(right, 2)
         rl = QVBoxLayout(right)
         self.sel_icon = QLabel(); self.sel_icon.setAlignment(Qt.AlignCenter); rl.addWidget(self.sel_icon)
         self.sel_name = QLabel("Click an object"); self.sel_name.setAlignment(Qt.AlignCenter)
         self.sel_name.setStyleSheet("font-weight:bold;font-size:15px;"); rl.addWidget(self.sel_name)
+        # Quick access to the single global Sound switch, right here where
+        # people look for it while picking objects - still just one switch
+        # for the whole app, not a per-object setting; it mirrors (and stays
+        # in sync with) the same "Sound" checkbox on the Settings tab.
+        self.quick_sound = QCheckBox("\U0001f50a Sound (click-to-speak for objects on your desktop)")
+        self.quick_sound.setChecked(bool(self.cfg.get("sound_enabled", True)))
+        self.quick_sound.toggled.connect(lambda v: self._global_changed("sound_enabled", v))
+        rl.addWidget(self.quick_sound)
         form = QFormLayout(); rl.addLayout(form)
         self.pet_form = form
         for s in C.PET_SCHEMA:
@@ -249,7 +346,7 @@ class SettingsDialog(QDialog):
         self.zone_hint = QLabel("Where: top/middle/bottom = lane for walkers & flyers; "
                                 "top-left / top-right etc. = corner for swingers & corner decor.")
         self.zone_hint.setWordWrap(True); self.zone_hint.setStyleSheet("color:#888;"); rl.addWidget(self.zone_hint)
-        self.speak_hint = QLabel("Tip: turn on \"Sound\" (Settings tab) then click an object on your "
+        self.speak_hint = QLabel("Tip: with \"Sound\" above turned on, click an object on your "
                                  "desktop to hear its name once - but only while \"Click-through\" "
                                  "(Settings tab) is off, since on means clicks pass straight through "
                                  "to whatever's underneath.")
@@ -258,7 +355,7 @@ class SettingsDialog(QDialog):
         # Only shown for the Alphabet and Numbers objects (sprites.SEQUENCES):
         # Play/Pause + a speed slider, instead of the generic field widgets
         # every other object gets from PET_SCHEMA above.
-        self.seq_box = QGroupBox("Sequence playback")
+        self.seq_box = _elevate(QGroupBox("Sequence playback"))
         sb = QVBoxLayout(self.seq_box)
         self.seq_play_btn = QPushButton("\u25b6 Play"); self.seq_play_btn.clicked.connect(self._toggle_seq_playing)
         sb.addWidget(self.seq_play_btn)
@@ -308,6 +405,22 @@ class SettingsDialog(QDialog):
             finally: self._loading = was
         self._update_status(); self._touch()
 
+    def _toggle_showcase(self):
+        """The 3D black/white Random Showcase button: start if idle, Stop if
+        a showcase is already running (the button's own label says which)."""
+        ctrl = getattr(self, "_showcase_ctrl", None)
+        if ctrl is None:
+            ctrl = self._showcase_ctrl = _ShowcaseController(self)
+        ctrl.stop() if ctrl.running() else ctrl.start()
+
+    def hideEvent(self, ev):
+        # Closing/hiding Settings mid-showcase shouldn't leave the floating
+        # demo character and its timers running in the background.
+        ctrl = getattr(self, "_showcase_ctrl", None)
+        if ctrl is not None and ctrl.running():
+            ctrl.stop()
+        super().hideEvent(ev)
+
     # ───────────── global option tabs ─────────────
     def _settings_tab(self):
         """One merged, simplified tab for what used to be three separate
@@ -315,9 +428,11 @@ class SettingsDialog(QDialog):
         under headings inside a single scrollable page."""
         sc = QScrollArea(); sc.setWidgetResizable(True)
         page = QWidget(); pl = QVBoxLayout(page)
+        pl.setContentsMargins(14, 14, 14, 14); pl.setSpacing(18)
         for grp in ("General", "Appearance", "Behaviour"):
-            box = QGroupBox(grp)
+            box = _elevate(QGroupBox(grp))
             form = QFormLayout(box)
+            form.setVerticalSpacing(10); form.setHorizontalSpacing(14)
             for s in C.SCHEMA:
                 if s["group"] != grp:
                     continue
@@ -327,10 +442,27 @@ class SettingsDialog(QDialog):
                     wdg.setText(s["label"]); form.addRow(wdg)
                 else:
                     form.addRow(s["label"], wdg)
+                if s["key"] == "sound_enabled":
+                    # Click-to-speak needs BOTH this toggle on AND Click-through
+                    # off, which is easy to miss - this button speaks a test
+                    # phrase right now, independent of Click-through, and
+                    # reports exactly why nothing was heard instead of leaving
+                    # that to guesswork (see sound.py's last_error()).
+                    test_btn = QPushButton("Test sound"); test_btn.clicked.connect(self._test_sound)
+                    form.addRow("", test_btn)
             pl.addWidget(box)
         pl.addStretch(1)
         sc.setWidget(page)
         return sc
+
+    def _test_sound(self):
+        SND.speak("King Animated Desktop")
+        if SND.last_ok():
+            QMessageBox.information(self, "Test sound", "If you didn't hear anything just now, "
+                                     "your system has no text-to-speech voice installed - this app "
+                                     "can't add one, but Windows' own Speech settings can.")
+        else:
+            QMessageBox.warning(self, "Test sound", f"Couldn't speak: {SND.last_error()}")
 
     def _form_tab(self, group):
         page = QWidget(); form = QFormLayout(page)
@@ -350,6 +482,14 @@ class SettingsDialog(QDialog):
         if self._loading:
             return
         self.cfg[key] = val
+        if key == "sound_enabled":
+            # The Objects-tab quick toggle and the Settings-tab checkbox
+            # both drive this one cfg key - whichever one the user just
+            # clicked, reflect the same state on the other without
+            # re-triggering its own toggled signal.
+            for w in (getattr(self, "quick_sound", None), self.widgets.get("sound_enabled")):
+                if w is not None and w.isChecked() != val:
+                    w.blockSignals(True); w.setChecked(val); w.blockSignals(False)
         if key in ("theme", "ui_accent"):
             self.retheme(); self._touch(rebuild=False)
         else:
@@ -357,15 +497,15 @@ class SettingsDialog(QDialog):
 
     # ───────────── About tab (slim) ─────────────
     def _about_tab(self):
-        page = QWidget(); outer = QVBoxLayout(page); outer.setContentsMargins(18, 14, 18, 14)
-        card = QFrame(); card.setObjectName("card"); cl = QHBoxLayout(card); cl.setContentsMargins(18, 16, 18, 16)
+        page = QWidget(); outer = QVBoxLayout(page); outer.setContentsMargins(18, 14, 18, 14); outer.setSpacing(16)
+        card = _elevate(QFrame()); card.setObjectName("card"); cl = QHBoxLayout(card); cl.setContentsMargins(18, 16, 18, 16)
         self.info_icon = QLabel(); self.info_icon.setFixedSize(84, 84); self.info_icon.setAlignment(Qt.AlignCenter)
         cl.addWidget(self.info_icon)
         self.info_head = QLabel(); self.info_head.setTextFormat(Qt.RichText); self.info_head.setWordWrap(True)
         self.info_head.setOpenExternalLinks(True)
         cl.addWidget(self.info_head, 1); outer.addWidget(card)
 
-        dev = QFrame(); dev.setObjectName("card"); dl = QVBoxLayout(dev); dl.setContentsMargins(18, 14, 18, 14)
+        dev = _elevate(QFrame()); dev.setObjectName("card"); dl = QVBoxLayout(dev); dl.setContentsMargins(18, 14, 18, 14)
         self.info_dev = QLabel(); self.info_dev.setTextFormat(Qt.RichText); self.info_dev.setWordWrap(True)
         self.info_dev.setOpenExternalLinks(True); dl.addWidget(self.info_dev); outer.addWidget(dev)
 

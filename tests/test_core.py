@@ -18,8 +18,12 @@ app = QApplication.instance() or QApplication([])
 
 def test_counts():
     assert len(REGISTRY) >= 50, len(REGISTRY)
-    assert len(C.SCHEMA) >= 30, len(C.SCHEMA)
+    # v2.0 trimmed SCHEMA down to the settings actually worth exposing in the
+    # UI (fine-tuning knobs moved to HIDDEN_SCHEMA - still real, still
+    # config.json-overridable, just not shown) - see config.py's comment.
+    assert len(C.SCHEMA) >= 20, len(C.SCHEMA)
     assert len({s["key"] for s in C.SCHEMA}) == len(C.SCHEMA)
+    assert len({s["key"] for s in C.SCHEMA + C.HIDDEN_SCHEMA}) == len(C.SCHEMA) + len(C.HIDDEN_SCHEMA)
 
 
 def test_config_roundtrip_and_clamp():
@@ -348,12 +352,14 @@ def test_sequence_actor_advances_and_speaks_only_while_playing():
 
 def test_sound_speak_is_a_safe_noop_with_no_tts_and_never_raises():
     from king_pets import sound as SND
-    # No enable/disable setting any more (the whole Sound feature - per-
-    # character announcements, tones, volume - was removed): speak() just
-    # tries the OS's own TTS and silently does nothing if it's unavailable,
-    # which is always true in this headless test sandbox.
+    # speak() itself has no on/off switch (the single global "Sound" toggle
+    # that gates it lives in cfg["sound_enabled"] and is checked by the
+    # caller - see actors.PetActor.mousePressEvent): it just tries the OS's
+    # own TTS and must never raise even if it's unavailable, which is always
+    # true in this headless test sandbox. It does record why in last_error().
     SND.speak("")       # empty text: no-op without even trying TTS
     SND.speak("A")      # real text: must not raise even with no TTS voices
+    assert SND.last_error() is not None and not SND.last_ok()
 
 
 def test_click_speaks_name_left_button_only_and_current_glyph_for_sequences(monkeypatch):

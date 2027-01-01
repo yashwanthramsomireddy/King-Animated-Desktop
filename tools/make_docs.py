@@ -40,25 +40,24 @@ for i, s in enumerate(specs):
 p.end(); img.save(os.path.join(OUT, "gallery.png"))
 
 # ── settings window ──
-cfg = C.sanitize({"pets": {k: {"enabled": True} for k in ("spiderman", "lab_yellow", "cat", "ufo", "penguin", "cricket")}})
+# (the "Custom Text" feature - add_text()/text_list/"texts" cfg key - was
+# removed in v1.5/2.0, so there's no settings_text.png any more; "About" is
+# the renamed last tab, still worth a screenshot even though nothing links
+# to settings_info.png yet.)
+cfg = C.sanitize({"pets": {k: {"enabled": True} for k in ("spider", "lab_yellow", "cat", "ufo", "penguin", "cricket")}})
 eng = Engine(app, cfg)
 dlg = SettingsDialog(eng); dlg.show(); app.processEvents()
 dlg.list.setCurrentItem(dlg.items["cat"]); app.processEvents()
 dlg.grab().save(os.path.join(OUT, "settings.png"))               # pitch-black theme (default)
 dlg.tabs.setCurrentIndex(dlg.tabs.count() - 1); app.processEvents()
 dlg.grab().save(os.path.join(OUT, "settings_info.png"))
-dlg.add_text(dict(text="OPEN", style="neon-box", swing=True, font_size=34)); dlg.add_text(dict(text="Welcome to TeamExyKings!", animation="marquee-left", style="pill", anchor="bottom-center", glow=False))
-dlg.text_list.setCurrentRow(0); dlg.tabs.setCurrentIndex(1); app.processEvents()
-dlg.grab().save(os.path.join(OUT, "settings_text.png"))
-dlg.cfg["texts"] = []; dlg._rebuild_text_list()
 dlg.cfg["theme"] = "white"; dlg.retheme(); dlg.tabs.setCurrentIndex(0); app.processEvents()
 dlg.list.setCurrentItem(dlg.items["cat"]); app.processEvents()
 dlg.grab().save(os.path.join(OUT, "settings_white.png"))
 dlg.cfg["theme"] = "pitch-black"; dlg.retheme()
 
 # ── live frame on fake desktop (+ gif) ──
-cfg = C.sanitize({"pets": {k: {"enabled": True} for k in ("spiderman", "lab_yellow", "cat", "ufo", "penguin", "bee", "balloon", "snowflake", "cricket", "moon")},
-                  "texts": [dict(text="OPEN", style="neon-box", swing=True, font_size=30, anchor="top-left"), dict(text="Hello from King Animated Desktop", animation="marquee-left", style="pill", anchor="bottom-center", glow=False, font_size=20), dict(text="Wave!", animation="wave", anchor="middle-left", font_size=40, glow=False)]})
+cfg = C.sanitize({"pets": {k: {"enabled": True} for k in ("spider", "lab_yellow", "cat", "ufo", "penguin", "bee", "balloon", "snowflake", "cricket", "moon")}})
 eng.rebuild(cfg)
 frames = []
 SW = 1280

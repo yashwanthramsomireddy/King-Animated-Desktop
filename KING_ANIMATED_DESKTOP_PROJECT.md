@@ -1,13 +1,13 @@
 # King Animated Desktop – project handoff (paste/attach at the start of a new chat)
 
-**Status:** v1.5 in progress (Dec 2026) - simplified release, trimming settings/features added since v1.0.0 that didn't pull their weight; then added back a single global Sound toggle + click-to-speak, a Shuffle button, 120 new objects across animals and 5 new categories, and removed the custom-Text feature in favour of a simpler, 4-tab settings window. v1.0.0 was the first public release (Oct 2026).
+**Status:** v2.0 in progress (Dec 2026) - thorough-check + polish release. Click-to-speak audited (sound.py no longer swallows TTS failures silently, now has last_error()/last_ok(); a "Test sound" button added next to the Sound switch); Settings simplified further (46 → 23 global settings - fine-tuning knobs moved to code-only `HIDDEN_SCHEMA`, still config.json-overridable, just out of the UI); every object (207 of them) now renders with a soft gradient/highlight ("3D"/glossy) instead of a flat fill, and the Settings window itself got a card-style redesign (gradient panels, drop shadows, glossier buttons). Before that: v1.5 added a single global Sound toggle + click-to-speak, a Shuffle button, 120 new objects across animals and 5 new categories, and removed the custom-Text feature in favour of a simpler, 4-tab settings window (that round was never tagged/released - folded straight into 2.0). v1.0.0 was the first public release (Oct 2026).
 **Owner:** Yashwanth Ram Somireddy (Yash92Duster), TeamExyKings, Chennai, India
 **Repo:** https://github.com/yashwanthramsomireddy/king-animated-desktop
-**Release:** https://github.com/yashwanthramsomireddy/king-animated-desktop/releases (latest tag once published: v1.5)
+**Release:** https://github.com/yashwanthramsomireddy/king-animated-desktop/releases (latest tag once published: v2.0)
 **Licence:** MIT · **Contact:** Yashwanthramsomireddy@gmail.com · **Site:** https://teamexykings.in
 
 ## What it is
-Free, open-source Windows app: transparent, click-through, always-on-top animated objects over all apps (web-swinging hero shown as "Web Swinger", Labrador, neon TeamExyKings badge, **200 objects total** across Animals, Birds & Sea, Characters, Swingers, Flyers, Floaters, Fallers, Ballers, Corner Decor, Fruits & Vegetables, Colors, Car Parts, Bikes, Human Parts, and a narrated Alphabet/Numbers tile for kids). Click any object (Click-through off, Sound on) to hear its name once; a Shuffle button picks 10 random objects. No custom-text feature any more (removed - see below); the neon badge is the one place for your own short text. Settings window + tray menu. Previously called "King Pets" / "King Animated Windows" (renamed: "Windows" is a Microsoft trademark; Spider-Man display name changed to "Web Swinger" for the same reason).
+Free, open-source Windows app: transparent, click-through, always-on-top animated objects over all apps (web-swinging hero shown as "Web Swinger", Labrador, neon TeamExyKings badge, **207 objects total** across Animals, Birds & Sea, Characters, Swingers, Flyers, Floaters, Fallers, Ballers, Corner Decor, Fruits & Vegetables, Colors, Car Parts, Bikes, Human Parts, and a narrated Alphabet/Numbers tile for kids), every object now rendered with a soft gradient/highlight ("3D") instead of a flat fill. Click any object (Click-through off, Sound on) to hear its name once; a Shuffle button picks 10 random objects. No custom-text feature any more (removed - see below); the neon badge is the one place for your own short text. Settings window (now a card-style, drop-shadowed look) + tray menu. Previously called "King Pets" / "King Animated Windows" (renamed: "Windows" is a Microsoft trademark; Spider-Man display name changed to "Web Swinger" for the same reason).
 
 ## Tech
 - Python 3 + **PySide6 (Qt 6)**; frameless translucent windows (`FramelessWindowHint | Tool | WindowDoesNotAcceptFocus | WindowStaysOnTopHint | WindowTransparentForInput`, `WA_TranslucentBackground`). The earlier tkinter version showed a black screen on Yash's PC – do not go back to tkinter.
@@ -21,16 +21,16 @@ Free, open-source Windows app: transparent, click-through, always-on-top animate
 ```
 run.py                      entry: [--settings] [--background]
 king_pets/                  package (name kept from old project)
-  config.py                 SCHEMA(46 global, incl. sound_enabled) PET_SCHEMA(8), sanitize(), config_path(), APP_NAME, VERSION
+  config.py                 SCHEMA(23 global, incl. sound_enabled) + HIDDEN_SCHEMA(19, code-only fine-tuning) PET_SCHEMA(8), sanitize(), config_path(), APP_NAME, VERSION
   engine.py                 Engine: actors/badges, rebuild(), slow_tick(), tray, single instance (QLockFile)
   actors.py                 OverlayWindow, PetActor (mousePressEvent = click-to-speak, gated on cfg["sound_enabled"]), BadgeActor
-  ui.py                     SettingsDialog (tabs: Objects [+ Shuffle button], Settings [General+Appearance+Behaviour merged], Badge, About)
-  theme.py                  pitch-black / white / system QSS, accent colour
-  sprites.py, custom.py, render.py    object definitions + drawing
+  ui.py                     SettingsDialog (tabs: Objects [+ Shuffle button], Settings [General+Appearance+Behaviour merged, + Test sound button], Badge, About); card-style group boxes with drop shadows (`_elevate()`)
+  theme.py                  pitch-black / white / system QSS, accent colour, gradient panels/buttons for the v2.0 polish
+  sprites.py, custom.py, render.py    object definitions + drawing; render.py's `Ctx.shaded()` gives every filled shape (ellipse/rect/polygon) a soft radial-gradient "3D" look
   about_info.py             developer info, URLs (PAYPAL_URL, RAZORPAY_URL, PRIVACY_URL ...)
-  sound.py                  speak(text) - offline TTS, used by Alphabet/Numbers narration and by click-to-speak (gated by config's sound_enabled)
+  sound.py                  speak(text) - offline TTS, used by Alphabet/Numbers narration and by click-to-speak (gated by config's sound_enabled); no longer swallows failures silently - last_error()/last_ok() record why, used by the Settings "Test sound" button
   platform_utils.py         autostart, fullscreen detect, force_topmost
-tests/                      test_core.py, test_every_setting.py, test_ui.py (140 tests, ~17 s)
+tests/                      test_core.py, test_every_setting.py, test_ui.py (123 tests, ~15 s)
 tools/                      make_docs.py (screenshots), make_web.py (site pages), make_icon.py
 index.html, privacy-policy.html, terms-of-service.html (+img/)   repo-root website pages, generated by make_web.py; also bundled into the installer and copied to the TeamExyKings Pages repo
 installer/KingAnimatedDesktop.iss, build_windows_installer.bat, run_pets.bat

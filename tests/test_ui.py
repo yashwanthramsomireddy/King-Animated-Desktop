@@ -183,14 +183,20 @@ def test_random_showcase_cycles_ten_objects_and_speaks_each_without_touching_des
     dlg.items["fox"].setCheckState(Qt.Checked)
     assert dlg.cfg["pets"]["fox"]["enabled"] is True
 
-    seen = 0
-    while ctrl.running() and seen < 15:
+    for _ in range(10):
         ctrl._advance()    # simulates the 3-second step timer firing: speak current, show next
-        seen += 1
+        app.processEvents()    # _advance defers the swap to a singleShot(0) - let it fire
+    assert len(spoken) == 10
+    assert len(set(spoken)) == 10    # 10 distinct objects in the first round, no repeats
+    # it keeps going with a fresh random batch instead of stopping after 10 -
+    # per explicit request, only an actual Stop ends it now.
+    assert ctrl.running() and ctrl.actor is not None
+    assert dlg.showcase_btn.text() == "⏹ Stop showcase"
+    ctrl._advance(); app.processEvents()
+    assert len(spoken) == 11
+    dlg._toggle_showcase()                      # Stop, to clean up
     assert not ctrl.running()
     assert dlg.showcase_btn.text() == "🎲 Random Showcase"
-    assert len(spoken) == 10
-    assert len(set(spoken)) == 10    # 10 distinct objects, no repeats
     # the real desktop selection (Objects tab checkboxes) is untouched -
     # the showcase never writes to cfg["pets"] or calls engine.rebuild().
     after = {pid: d.get("enabled", False) for pid, d in dlg.cfg["pets"].items()}
@@ -251,14 +257,38 @@ def test_random_showcase_moves_like_a_normal_pet_not_frozen_centre_screen(dlg, m
     ctrl.stop()
 
 
-def test_random_showcase_stops_when_settings_window_is_closed(dlg, monkeypatch):
+def test_random_showcase_keeps_running_when_settings_window_is_closed(dlg, monkeypatch):
+    # Per explicit request: closing/hiding Settings (Close button, OK/Apply,
+    # the window's X, or just re-minimizing to the tray) must NOT stop a
+    # running showcase any more - it keeps cycling in the background, since
+    # the Settings dialog is never destroyed, only hidden/shown.
     monkeypatch.setattr(SND, "speak", lambda t: None)
     dlg.show(); app.processEvents()
     dlg._toggle_showcase()
     ctrl = dlg._showcase_ctrl
-    assert ctrl.running()
+    assert ctrl.running() and ctrl.actor is not None
     dlg.hide()
-    assert not ctrl.running()
+    assert ctrl.running() and ctrl.actor is not None
+    assert ctrl.anim_timer.isActive()
+    # it's still genuinely alive, not just flagged as running - advancing it
+    # while hidden works exactly as it would while Settings stayed open.
+    ctrl._advance(); app.processEvents()
+    assert ctrl.running() and ctrl.actor is not None
+    ctrl.stop()    # clean up
+
+
+def test_random_showcase_apply_ok_does_not_stop_it(dlg, monkeypatch):
+    # The OK button does apply() then hide() - that combination used to stop
+    # the showcase as a side effect of hiding the dialog; it must not any more.
+    monkeypatch.setattr(SND, "speak", lambda t: None)
+    dlg.live.setChecked(False)    # avoid the debounce timer firing apply() again mid-test
+    dlg._toggle_showcase()
+    ctrl = dlg._showcase_ctrl
+    assert ctrl.running()
+    dlg.apply()
+    dlg.hide()
+    assert ctrl.running()
+    ctrl.stop()    # clean up
 
 
 def test_hidden_schema_settings_have_no_widget_but_still_work(dlg):

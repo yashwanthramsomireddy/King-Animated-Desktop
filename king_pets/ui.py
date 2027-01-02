@@ -26,7 +26,15 @@ class _ShowcaseController:
     for 3 seconds, then speaks its name and moves on to the next. It's still
     entirely separate from the Objects tab's checkboxes (cfg["pets"]): it
     never touches your config or calls engine.rebuild(), so whatever you've
-    manually ticked keeps showing on screen, untouched, the whole time."""
+    manually ticked keeps showing on screen, untouched, the whole time.
+
+    Once a round of 10 finishes, it picks a fresh random 10 and keeps going -
+    it only ever stops when "Stop showcase" is clicked (or the app quits from
+    the tray). Closing or hiding the Settings window does NOT stop it: the
+    dialog object itself stays alive in the background (engine.run() keeps
+    one singleton instance for the app's whole lifetime, just hiding/showing
+    it), so these timers and the on-screen actor keep running exactly as if
+    Settings had stayed open."""
     STEP_MS = 3000      # how long each object stays up before its name is spoken and it's swapped
     FRAME_MS = 33       # animation tick, ~30fps
 
@@ -34,22 +42,25 @@ class _ShowcaseController:
         self.dlg = dlg
         self.queue = []
         self.actor = None
+        self._active = False
         self.anim_timer = QTimer(dlg); self.anim_timer.timeout.connect(self._animate)
         self.step_timer = QTimer(dlg); self.step_timer.setSingleShot(True)
         self.step_timer.timeout.connect(self._advance)
 
     def running(self):
-        return bool(self.queue) or self.actor is not None
+        return self._active
 
     def start(self):
-        if self.running():
+        if self._active:
             return
+        self._active = True
         self.queue = random.sample(list(REGISTRY.keys()), min(10, len(REGISTRY)))
         self.dlg.showcase_btn.setText("⏹ Stop showcase")
         self.anim_timer.start(self.FRAME_MS)
         self._show_next()
 
     def stop(self):
+        self._active = False
         self.queue = []
         self.step_timer.stop(); self.anim_timer.stop()
         self._clear_actor()
@@ -61,17 +72,27 @@ class _ShowcaseController:
 
     def _advance(self):
         # The 3 seconds for the current object are up: say its name, then
-        # replace it with the next one in the queue (or stop if that was
-        # the last of the 10).
+        # replace it with the next one in the queue.
         if self.actor is not None and self.dlg.cfg.get("sound_enabled", True):
             SND.speak(self.actor.spec.name)
-        self._show_next()
+        # Give the TTS backend's own async start-up a moment to begin before
+        # doing the (synchronous) work of tearing down/building the next
+        # window right here - doing that immediately, before speech had
+        # actually started playing, was the cause of the "audio delay for
+        # each character" (the backend needs the event loop to turn once to
+        # get going, and the next widget's construction was eating that turn
+        # first every single time).
+        QTimer.singleShot(0, self._show_next)
 
     def _show_next(self):
+        if not self._active:
+            return
         self._clear_actor()
         if not self.queue:
-            self.stop()
-            return
+            # A full round of 10 just finished - refill with a fresh random
+            # batch and keep going indefinitely, rather than stopping. Only
+            # an explicit Stop (or quitting the app) ends this now.
+            self.queue = random.sample(list(REGISTRY.keys()), min(10, len(REGISTRY)))
         pid = self.queue.pop(0)
         spec = REGISTRY[pid]
         screen = QApplication.primaryScreen()
@@ -299,9 +320,10 @@ class SettingsDialog(QDialog):
                          ("Shuffle (random 10)", self.shuffle)):
             b = QPushButton(text); b.clicked.connect(lambda _=False, f=fn: f()); row2.addWidget(b)
         self.showcase_btn = QPushButton("🎲 Random Showcase"); self.showcase_btn.setObjectName("showcaseBtn")
-        self.showcase_btn.setToolTip("Shows 10 random objects one by one, full-size on screen, and speaks each "
+        self.showcase_btn.setToolTip("Shows random objects one by one, full-size on screen, and speaks each "
                                       "name - doesn't change what's on your desktop (manually-added objects are "
-                                      "untouched the whole time).")
+                                      "untouched the whole time). Keeps cycling new random batches until you "
+                                      "press Stop - closing Settings or clicking Apply/OK doesn't stop it.")
         self.showcase_btn.clicked.connect(self._toggle_showcase)
         _elevate(self.showcase_btn, blur=14, y=3, alpha=120)
         row2.addWidget(self.showcase_btn)
@@ -413,13 +435,12 @@ class SettingsDialog(QDialog):
             ctrl = self._showcase_ctrl = _ShowcaseController(self)
         ctrl.stop() if ctrl.running() else ctrl.start()
 
-    def hideEvent(self, ev):
-        # Closing/hiding Settings mid-showcase shouldn't leave the floating
-        # demo character and its timers running in the background.
-        ctrl = getattr(self, "_showcase_ctrl", None)
-        if ctrl is not None and ctrl.running():
-            ctrl.stop()
-        super().hideEvent(ev)
+    # Deliberately no hideEvent override here any more: closing/hiding
+    # Settings (via Close, OK/Apply, the window's own X button, or just
+    # re-minimizing to the tray) must NOT stop a running showcase - it keeps
+    # cycling in the background, since the Settings dialog itself is never
+    # destroyed (engine.run()'s show_settings() keeps one instance alive for
+    # the app's whole lifetime and only hides/shows it).
 
     # ───────────── global option tabs ─────────────
     def _settings_tab(self):
